@@ -1,0 +1,50 @@
+// Wrangler configuration for podlog.
+//
+// Two targets, one Worker ("podlog"):
+//   * top level      -> production, bound to the podlog-prod D1 database
+//   * env.preview    -> branch previews, bound to the podlog-preview D1 database
+//
+// Bindings (d1_databases, vars) are NOT inherited by named environments, so the
+// preview environment can only ever see the database listed inside env.preview.
+// scripts/check-deploy-config.mjs verifies this before every deploy.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "podlog",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist/client",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": { "ENVIRONMENT": "production" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "podlog-prod",
+      "database_id": "<PROD_ID>",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "preview": {
+      // Keep the same Worker name so previews are versions of the "podlog" Worker
+      // (Workers Builds requires the name to match the connected Worker).
+      "name": "podlog",
+      "workers_dev": true,
+      "preview_urls": true,
+      "vars": { "ENVIRONMENT": "preview" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "podlog-preview",
+          "database_id": "<PREVIEW_ID>",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}
