@@ -78,7 +78,7 @@ API and a D1 database (binding `DB`).
   other ENVIRONMENT value and any `DEV_USER_EMAIL` in the config.
 - A `users` row is created on first sign-in (one per email). Pods have exactly one
   owner, plus editors and members (`shared/types.ts`: `can`, `ROLE_DESCRIPTIONS`):
-  - owner: rename pod, invite links, roles, remove members, plus editor powers.
+  - owner: rename or delete the pod, invite links, roles, remove members, plus editor powers.
   - editor: add/rename/delete any player; decks for players without an account;
     log, track, edit and delete games.
   - member: sees everything; adds or links themselves.
@@ -114,7 +114,9 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 - `GET|PUT /api/me`, `POST /api/pods`, `POST /api/claim`
 - `GET|POST /api/me/decks`, `GET|PUT|DELETE /api/me/decks/:id`: your own decks.
 - `GET /api/invites/:token`, `POST /api/invites/:token/accept`
-- `GET|PUT /api/pods/:podId`, `GET /api/pods/:podId/members`,
+- `GET|PUT|DELETE /api/pods/:podId` (DELETE: owner only; removes its games,
+  players and pod decks in one batch; members keep their own decks),
+  `GET /api/pods/:podId/members`,
   `PUT|DELETE /api/pods/:podId/members/:userId`,
   `GET|POST /api/pods/:podId/invites`, `DELETE /api/pods/:podId/invites/:id`
 - `GET|POST /api/pods/:podId/players`, `GET|PUT|DELETE .../players/:id`,
@@ -137,7 +139,14 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
   the app makes small changes (a knock-out, the result) by editing that and saving.
   No result means the game is still in progress. Decks can be borrowed (any deck
   in the pod).
-- Players and decks that have been in a game can't be deleted (409).
+- Players and decks that have been in a game can't be deleted (409). Deleting a
+  player who has decks (a player without an account) needs `?withDecks=1`, and
+  then deletes those decks with them; an account's own decks are never deleted
+  with a player.
+- In the app, every delete (and leaving, removing, unlinking, reopening) asks
+  first with `useConfirm()` (`src/components/confirm.tsx`): a sheet that says
+  what will happen, with a button naming the action. Cancel is focused first.
+  Don't use `window.confirm`.
 
 ## Deck colors
 

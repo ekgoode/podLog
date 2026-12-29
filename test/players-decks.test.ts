@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiError, Deck, Player } from "../shared/types";
 import { addGame, seat } from "./helpers";
@@ -52,7 +52,7 @@ async function error(res: Response): Promise<ApiError> {
 describe("players API", () => {
   it("creates, lists, renames and shows players", async () => {
     const alex = await createPlayer("  Alex  ");
-    expect(alex).toEqual({ id: expect.any(Number), name: "Alex", deckCount: 0, userId: null, linkedName: null });
+    expect(alex).toEqual({ id: expect.any(Number), name: "Alex", deckCount: 0, deletable: true, userId: null, linkedName: null });
     await createPlayer("bea");
 
     const list = (await (await api("/players")).json()) as { players: Player[] };
@@ -104,16 +104,31 @@ describe("players API", () => {
     expect((await api(`/players/${alex.id}`)).status).toBe(404);
   });
 
-  it("won't delete a player who has decks or has played", async () => {
+  it("deletes a player's decks with them only when asked, and never played ones", async () => {
     const alex = await createPlayer("Alex");
-    const deck = await createDeck({ playerId: alex.id, name: "Elves", commander: "Lathril, Blade of the Elves" });
-    const withDecks = await api(`/players/${alex.id}`, { method: "DELETE" });
-    expect(withDecks.status).toBe(409);
-    expect((await error(withDecks)).error).toBe("Delete Alex's decks first");
+    await createDeck({ playerId: alex.id, name: "Elves", commander: "Lathril, Blade of the Elves" });
+    await createDeck({ playerId: alex.id, name: "Zombies", commander: "Wilhelt, the Rotcleaver" });
+    const unasked = await api(`/players/${alex.id}`, { method: "DELETE" });
+    expect(unasked.status).toBe(409);
+    expect((await error(unasked)).error).toBe("Alex has decks. Delete them too, or keep Alex.");
+    expect((await api(`/players/${alex.id}`)).status).toBe(200);
 
+    expect((await api(`/players/${alex.id}?withDecks=1`, { method: "DELETE" })).status).toBe(204);
+    expect((await api(`/players/${alex.id}`)).status).toBe(404);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM decks").first("n")).toBe(0);
+
+    // Sam's deck was borrowed by Bea in a game, so Sam stays, and so does the deck.
+    const sam = await createPlayer("Sam");
+    const goblins = await createDeck({ playerId: sam.id, name: "Goblins", commander: "Lathril, Blade of the Elves" });
     const bea = await createPlayer("Bea");
     const gameId = await addGame("2026-12-16", podId);
-    await seat(gameId, bea.id, deck.id, 1);
+    await seat(gameId, bea.id, goblins.id, 1);
+    const borrowed = await api(`/players/${sam.id}?withDecks=1`, { method: "DELETE" });
+    expect(borrowed.status).toBe(409);
+    expect((await error(borrowed)).error).toBe("Sam's deck Goblins has been played in games, so Sam can't be deleted");
+
+    const players = (await (await api("/players")).json()) as { players: Player[] };
+    expect(Object.fromEntries(players.players.map((p) => [p.name, p.deletable]))).toEqual({ Bea: false, Owner: true, Sam: false });
     const played = await api(`/players/${bea.id}`, { method: "DELETE" });
     expect(played.status).toBe(409);
     expect((await error(played)).error).toMatch(/played in games/);

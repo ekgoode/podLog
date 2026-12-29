@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/confirm";
 import { useEffect, useState } from "react";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AssignableRole } from "../../shared/types";
 import { api, errorMessage } from "../api";
@@ -9,6 +10,7 @@ import { useLoad } from "../useLoad";
 const ASSIGNABLE: AssignableRole[] = ["editor", "member"];
 
 export function MemberPage({ userId }: { userId: number }) {
+  const ask = useConfirm();
   const pod = usePod();
   const { user, refresh } = useSession();
   const [members, reload] = useLoad(() => api.members(pod.id), [pod.id]);
@@ -37,12 +39,22 @@ export function MemberPage({ userId }: { userId: number }) {
     }
   }
 
-  function remove() {
+  async function remove() {
     if (!member) return;
-    const question = isSelf
-      ? `Leave ${pod.name}? You'll need a new invite link to come back. Your player and games stay.`
-      : `Remove ${member.displayName} from ${pod.name}? Their player and games stay on the roster.`;
-    if (!confirm(question)) return;
+    const ok = await ask(
+      isSelf
+        ? {
+            title: `Leave ${pod.name}?`,
+            body: <p>You'll need a new invite link to come back. Your player and games stay.</p>,
+            action: `Leave ${pod.name}`,
+          }
+        : {
+            title: `Remove ${member.displayName}?`,
+            body: <p>They lose access to {pod.name}. Their player and games stay on the roster.</p>,
+            action: `Remove ${member.displayName}`,
+          },
+    );
+    if (!ok) return;
     void run(
       () => api.removeMember(pod.id, userId),
       () => {
@@ -105,7 +117,7 @@ export function MemberPage({ userId }: { userId: number }) {
 
           {member.role !== "owner" && (isSelf || pod.permissions.managePod) && (
             <section className="secondary-actions" aria-label="Membership">
-              <button type="button" className="danger" disabled={busy} onClick={remove}>
+              <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
                 {isSelf ? `Leave ${pod.name}` : `Remove from pod`}
               </button>
             </section>

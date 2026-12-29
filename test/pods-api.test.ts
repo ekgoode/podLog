@@ -394,3 +394,56 @@ describe("your decks", () => {
     expect((await body<ApiError>(fresh, 400)).error).toBe("One of those decks can't be played in this pod");
   });
 });
+
+describe("deleting a pod", () => {
+  it("deletes everything in it but keeps members' own decks, and is owner only", async () => {
+    const owner = as("owner@example.com");
+    const member = as("member@example.com");
+    const read = async <T>(res: Response, status = 200) => {
+      const data = (await res.json().catch(() => null)) as T;
+      expect(res.status, JSON.stringify(data)).toBe(status);
+      return data;
+    };
+    const { pod } = await read<{ pod: { id: number } }>(await owner("/pods", { method: "POST", json: { name: "Doomed" } }), 201);
+    const { pod: other } = await read<{ pod: { id: number } }>(await owner("/pods", { method: "POST", json: { name: "Kept" } }), 201);
+    await member("/me");
+    const memberId = (await env.DB.prepare("SELECT id FROM users WHERE email = 'member@example.com'").first<{ id: number }>())!.id;
+    await env.DB.prepare("INSERT INTO pod_members (pod_id, user_id, role) VALUES (?, ?, 'editor')").bind(pod.id, memberId).run();
+
+    const me = (await read<{ players: Player[] }>(await owner(`/pods/${pod.id}/players`))).players[0]!;
+    const sam = (await read<{ player: Player }>(await owner(`/pods/${pod.id}/players`, { method: "POST", json: { name: "Sam" } }), 201)).player;
+    const mine = (await read<{ deck: Deck }>(await owner("/me/decks", { method: "POST", json: { name: "Elves", commander: "Lathril, Blade of the Elves" } }), 201)).deck;
+    const sams = (await read<{ deck: Deck }>(await owner(`/pods/${pod.id}/decks`, { method: "POST", json: { playerId: sam.id, name: "Goblins", commander: "Wilhelt, the Rotcleaver" } }), 201)).deck;
+    await read(
+      await owner(`/pods/${pod.id}/games`, {
+        method: "POST",
+        json: {
+          playedOn: "2026-12-20",
+          seats: [
+            { playerId: me.id, deckId: mine.id },
+            { playerId: sam.id, deckId: sams.id, knockedOutTurn: 4, knockedOutById: me.id },
+          ],
+          result: "win",
+          winnerId: me.id,
+        },
+      }),
+      201,
+    );
+
+    // An editor can't delete the pod.
+    expect((await member(`/pods/${pod.id}`, { method: "DELETE" })).status).toBe(403);
+
+    expect((await owner(`/pods/${pod.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await owner(`/pods/${pod.id}`)).status).toBe(404);
+    const count = (sql: string) => env.DB.prepare(sql).bind(pod.id).first("n");
+    expect(await count("SELECT COUNT(*) AS n FROM games WHERE pod_id = ?")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM players WHERE pod_id = ?")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM pod_members WHERE pod_id = ?")).toBe(0);
+    // Your own deck stays; Sam's pod deck is gone.
+    const left = (await read<{ decks: Deck[] }>(await owner("/me/decks"))).decks.map((d) => d.name);
+    expect(left).toEqual(["Elves"]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM decks WHERE id = ?").bind(sams.id).first("n")).toBe(0);
+    // Other pods aren't touched.
+    expect((await owner(`/pods/${other.id}`)).status).toBe(200);
+  });
+});

@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/confirm";
 import { useState } from "react";
 import { ROLE_LABELS, type Invite } from "../../shared/types";
 import { api, errorMessage } from "../api";
@@ -14,8 +15,9 @@ function inviteSummary(i: Invite): string {
 
 /** Who's in the pod, their roles, and (for the owner) invite links. */
 export function MembersPage() {
+  const ask = useConfirm();
   const pod = usePod();
-  const { user } = useSession();
+  const { user, refresh } = useSession();
   const [data, reload] = useLoad(
     () => Promise.all([api.members(pod.id), pod.permissions.managePod ? api.invites(pod.id) : Promise.resolve([])]),
     [pod.id, pod.role],
@@ -26,11 +28,50 @@ export function MembersPage() {
   const invites = (data.state === "ready" ? data.data[1] : []).filter((i) => i.state === "active");
 
   async function cancel(invite: Invite) {
-    if (!confirm("Cancel this invite link? Anyone who hasn't used it yet won't be able to.")) return;
+    const ok = await ask({
+      title: "Cancel this invite link?",
+      body: <p>Anyone who hasn't used it yet won't be able to join with it.</p>,
+      action: "Cancel invite link",
+    });
+    if (!ok) return;
     setError(null);
     try {
       await api.revokeInvite(pod.id, invite.id);
       reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function deletePod() {
+    setError(null);
+    let counts: { games: number; players: number; decks: number };
+    try {
+      const [games, players, decks] = await Promise.all([api.games(pod.id), api.players(pod.id), api.decks(pod.id)]);
+      counts = { games: games.length, players: players.length, decks: decks.filter((d) => d.ownerUserId === null).length };
+    } catch (err) {
+      setError(errorMessage(err));
+      return;
+    }
+    const n = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+    const ok = await ask({
+      title: `Delete ${pod.name}?`,
+      body: (
+        <>
+          <p>
+            This deletes the pod and everything in it: {n(counts.games, "game")}, {n(counts.players, "player")}
+            {counts.decks > 0 && <>, and {n(counts.decks, "deck")} of players without an account</>}. Everyone loses access to it.
+          </p>
+          <p>Members keep their own decks. This can't be undone.</p>
+        </>
+      ),
+      action: `Delete ${pod.name}`,
+    });
+    if (!ok) return;
+    try {
+      await api.deletePod(pod.id);
+      await refresh();
+      navigate("/pods", { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -105,6 +146,9 @@ export function MembersPage() {
           <Link to={pod.path("/rename")} className="button secondary">
             Rename pod
           </Link>
+          <button type="button" className="danger" onClick={() => void deletePod()}>
+            Delete pod
+          </button>
         </section>
       )}
     </Page>

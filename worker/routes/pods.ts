@@ -37,6 +37,27 @@ export async function renamePod(ctx: PodCtx): Promise<Response> {
 }
 
 /**
+ * Deletes the pod and everything in it: games, players, and decks of players
+ * without an account. Members' own decks stay with them. Owner only.
+ */
+export async function deletePod(ctx: PodCtx): Promise<Response> {
+  requireRole(ctx, "owner", "delete the pod");
+  const pod = ctx.pod.id;
+  // One transaction. Games are set back to in progress first, because the
+  // triggers that protect finished games would stop their seats being removed.
+  await ctx.db.batch([
+    ctx.db.prepare("UPDATE games SET status = 'in_progress', result = NULL, win_type = NULL WHERE pod_id = ?").bind(pod),
+    ctx.db.prepare("DELETE FROM game_players WHERE game_id IN (SELECT id FROM games WHERE pod_id = ?)").bind(pod),
+    ctx.db.prepare("DELETE FROM games WHERE pod_id = ?").bind(pod),
+    ctx.db.prepare("DELETE FROM decks WHERE owner_player_id IN (SELECT id FROM players WHERE pod_id = ?)").bind(pod),
+    ctx.db.prepare("DELETE FROM players WHERE pod_id = ?").bind(pod),
+    // Members, invites and claim codes go with the pod (ON DELETE CASCADE).
+    ctx.db.prepare("DELETE FROM pods WHERE id = ?").bind(pod),
+  ]);
+  return new Response(null, { status: 204 });
+}
+
+/**
  * Takes ownership of a pod that has no owner (the data from before accounts
  * existed). The code is printed in the Workers Builds log on each deploy.
  */

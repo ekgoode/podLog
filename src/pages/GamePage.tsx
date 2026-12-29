@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/confirm";
 import { useEffect, useState } from "react";
 import { gameToInput, type Game, type GameSeat } from "../../shared/types";
 import { api, errorMessage } from "../api";
@@ -11,6 +12,7 @@ import { commanderLine } from "./deckText";
 
 /** One game: who's still in, who knocked out whom, and the result. */
 export function GamePage({ id }: { id: number }) {
+  const ask = useConfirm();
   const pod = usePod();
   const [loaded, reload] = useLoad(() => api.game(pod.id, id), [pod.id, id]);
   const [game, setGame] = useState<Game | null>(null);
@@ -47,7 +49,12 @@ export function GamePage({ id }: { id: number }) {
   }
 
   async function remove() {
-    if (!confirm("Delete this game? This can't be undone.")) return;
+    const ok = await ask({
+      title: "Delete this game?",
+      body: <p>Its result and knock-outs come out of everyone's stats. This can't be undone.</p>,
+      action: "Delete game",
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await api.deleteGame(pod.id, id);

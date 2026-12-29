@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/confirm";
 import { useState } from "react";
 import { api, errorMessage } from "../api";
 import { Empty, Loading, Notice, Page, RowLink } from "../components/ui";
@@ -7,6 +8,7 @@ import { useLoad } from "../useLoad";
 import { DeckTitle, commanderLine } from "./deckText";
 
 export function PlayerPage({ id }: { id: number }) {
+  const ask = useConfirm();
   const pod = usePod();
   const { refresh } = useSession();
   const [data, reload] = useLoad(() => Promise.all([api.player(pod.id, id), api.decks(pod.id, id)]), [pod.id, id]);
@@ -35,17 +37,49 @@ export function PlayerPage({ id }: { id: number }) {
     }
   }
 
-  function remove() {
-    if (!player || !confirm(`Delete ${player.name}? This can't be undone.`)) return;
-    void run(() => api.deletePlayer(pod.id, id), () => navigate(pod.path("/players"), { replace: true }));
+  async function remove() {
+    if (!player) return;
+    // Only decks the pod keeps for this player go with them; an account's own decks stay.
+    const podDecks = decks.filter((d) => d.ownerUserId === null);
+    const ok = await ask({
+      title: `Delete ${player.name}?`,
+      body:
+        podDecks.length > 0 ? (
+          <>
+            <p>
+              {podDecks.length === 1 ? "Their deck is deleted too:" : `Their ${podDecks.length} decks are deleted too:`}
+            </p>
+            <ul className="confirm-list">
+              {podDecks.map((d) => (
+                <li key={d.id}>{d.name}</li>
+              ))}
+            </ul>
+            <p>This can't be undone.</p>
+          </>
+        ) : (
+          <p>This can't be undone.</p>
+        ),
+      action:
+        podDecks.length === 0
+          ? `Delete ${player.name}`
+          : `Delete ${player.name} and ${podDecks.length === 1 ? "1 deck" : `${podDecks.length} decks`}`,
+    });
+    if (!ok) return;
+    void run(() => api.deletePlayer(pod.id, id, podDecks.length > 0), () => navigate(pod.path("/players"), { replace: true }));
   }
 
-  function unlink() {
+  async function unlink() {
     if (!player) return;
-    const question = isMe
-      ? `Unlink yourself from ${player.name}? Their games and decks stay.`
-      : `Unlink ${player.linkedName ?? "this account"} from ${player.name}?`;
-    if (confirm(question)) void run(() => api.unlink(pod.id, id));
+    const ok = await ask(
+      isMe
+        ? { title: `Unlink yourself from ${player.name}?`, body: <p>Their games stay with {player.name}; your decks stay with you.</p>, action: "Unlink me" }
+        : {
+            title: `Unlink ${player.linkedName ?? "this account"}?`,
+            body: <p>{player.name} stays on the roster, without an account. Their own decks stay with them.</p>,
+            action: "Unlink account",
+          },
+    );
+    if (ok) void run(() => api.unlink(pod.id, id));
   }
 
   return (
@@ -110,12 +144,15 @@ export function PlayerPage({ id }: { id: number }) {
               </Link>
             )}
             {player.userId !== null && (isMe || pod.permissions.editRoster) && (
-              <button type="button" className="secondary" disabled={busy} onClick={unlink}>
+              <button type="button" className="secondary" disabled={busy} onClick={() => void unlink()}>
                 {isMe ? "This isn't me" : "Unlink account"}
               </button>
             )}
-            {pod.permissions.editRoster && (
-              <button type="button" className="danger" onClick={remove} disabled={busy}>
+            {pod.permissions.editRoster && !player.deletable && (
+              <p className="hint">{player.name} has played in games, so they can't be deleted.</p>
+            )}
+            {pod.permissions.editRoster && player.deletable && (
+              <button type="button" className="danger" onClick={() => void remove()} disabled={busy}>
                 Delete {player.name}
               </button>
             )}
