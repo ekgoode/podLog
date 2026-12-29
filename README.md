@@ -2,9 +2,10 @@
 
 A mobile-first web app for logging Magic: The Gathering Commander games in one pod.
 
-This is the skeleton: a status page that shows whether the database is connected,
-which environment you're looking at (Production or Preview), and how many rows each
-table has. Add it to your home screen from Safari's Share menu.
+Everyone signs in with their email (a one-time code from Cloudflare Access, no
+passwords) and gets an account. Accounts belong to pods: the owner invites people
+with a link and makes them editors or members. Each pod has its own players and
+decks. Add podlog to your home screen from Safari's Share menu.
 
 Built with TypeScript, React and Vite, served by a Cloudflare Worker with a D1 database.
 See [CLAUDE.md](CLAUDE.md) for how the project is laid out and deployed.
@@ -29,3 +30,35 @@ See [CLAUDE.md](CLAUDE.md) for how the project is laid out and deployed.
 5. **Never promote a preview version to production** from the Deployments tab. A
    preview version is bound to `podlog-preview`, so production would show preview
    data. Production should only ever change by pushing to `main`.
+
+## Sign-in setup (Cloudflare Access, browser only)
+
+podlog won't deploy until this is done (the deploy script stops with a message), and
+a deployed podlog without it lets nobody in.
+
+1. **Zero Trust.** In the Cloudflare dashboard, open **Zero Trust**. If it's your
+   first time, pick a team name (this becomes `<team>.cloudflareaccess.com`) and the
+   **Free** plan (up to 50 people). It may ask for a payment method even for Free.
+2. **Turn on Access for production.** Workers & Pages → `podlog` → Settings →
+   Domains & Routes. On the `workers.dev` row, enable **Cloudflare Access**. The
+   dialog shows an **audience (AUD) tag** (64 characters) and your team domain.
+   Copy both.
+3. **Turn on Access for previews.** On the **Preview URLs** row, enable Cloudflare
+   Access too. Copy that AUD tag as well (it's different).
+4. **Who may sign in.** Zero Trust → Access → Applications. For each of the two
+   podlog applications, edit the policy so its rule **includes Everyone** (anyone
+   can sign in, but only sees pods they're invited to), or list specific emails.
+   Under Login methods, make sure **One-time PIN** is on.
+5. **How long people stay signed in.** In the same application settings, set the
+   session duration (for example 1 month).
+6. **Send Claude the team domain and both AUD tags.** They aren't secret; they go in
+   `wrangler.jsonc` as `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`.
+
+### Claiming the players and decks you already have
+
+The players and decks from before accounts are moved into a pod called "Our pod"
+with no owner. After the deploy, open the build log (Workers & Pages → `podlog` →
+Deployments, latest build) and find **has no owner yet** near the end: it shows a
+claim code. In podlog, choose **Claim a pod** and enter it. The code works once,
+for 7 days; every deploy prints a fresh one until the pod is claimed. Previews have
+their own code in their own build logs.

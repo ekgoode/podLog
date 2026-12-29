@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { addDeck, addGame, addPlayer, addPod, seat } from "./helpers";
+import { addDeck, addGame, addPlayer, addRoster, seat } from "./helpers";
 
 const db = () => env.DB;
 
@@ -90,7 +90,7 @@ describe("games", () => {
   });
 
   it("need a result once finished, and none before", async () => {
-    const pod = await addPod(2);
+    const pod = await addRoster(2);
     const id = await addGame();
     for (const [i, p] of pod.entries()) await seat(id, p.playerId, p.deckId, i + 1);
     await expect(db().prepare("UPDATE games SET status = 'finished' WHERE id = ?").bind(id).run()).rejects.toThrow(/CHECK/);
@@ -99,7 +99,7 @@ describe("games", () => {
   });
 
   it("only have a win type when someone won", async () => {
-    const pod = await addPod(2);
+    const pod = await addRoster(2);
     const id = await addGame();
     for (const [i, p] of pod.entries()) await seat(id, p.playerId, p.deckId, i + 1);
     await expect(db().prepare("UPDATE games SET win_type = 'combo' WHERE id = ?").bind(id).run()).rejects.toThrow(/CHECK/);
@@ -117,21 +117,21 @@ describe("games", () => {
 
 describe("game players", () => {
   it("allow one seat per player per game", async () => {
-    const [a] = await addPod(1);
+    const [a] = await addRoster(1);
     const id = await addGame();
     await seat(id, a!.playerId, a!.deckId, 1);
     await expect(seat(id, a!.playerId, a!.deckId, 2)).rejects.toThrow(/UNIQUE/);
   });
 
   it("do not share seats", async () => {
-    const [a, b] = await addPod(2);
+    const [a, b] = await addRoster(2);
     const id = await addGame();
     await seat(id, a!.playerId, a!.deckId, 1);
     await expect(seat(id, b!.playerId, b!.deckId, 1)).rejects.toThrow(/UNIQUE/);
   });
 
   it("support 2 to 6 players and no more", async () => {
-    const pod = await addPod(7);
+    const pod = await addRoster(7);
     const id = await addGame();
     for (const [i, p] of pod.slice(0, 6).entries()) await seat(id, p.playerId, p.deckId, i + 1);
     await expect(seat(id, pod[6]!.playerId, pod[6]!.deckId, 7)).rejects.toThrow(/CHECK/);
@@ -140,7 +140,7 @@ describe("game players", () => {
   });
 
   it("need at least 2 players to finish a game", async () => {
-    const [a, b] = await addPod(2);
+    const [a, b] = await addRoster(2);
     const id = await addGame();
     await expect(finish(id)).rejects.toThrow(/at least 2 players/);
     await seat(id, a!.playerId, a!.deckId, 1);
@@ -156,7 +156,7 @@ describe("game players", () => {
   });
 
   it("keep at least 2 players in a finished game", async () => {
-    const [a, b, c] = await addPod(3);
+    const [a, b, c] = await addRoster(3);
     const id = await addGame();
     const rowA = await seat(id, a!.playerId, a!.deckId, 1);
     const rowB = await seat(id, b!.playerId, b!.deckId, 2);
@@ -169,7 +169,7 @@ describe("game players", () => {
   });
 
   it("are removed with their game", async () => {
-    const [a, b] = await addPod(2);
+    const [a, b] = await addRoster(2);
     const id = await addGame();
     await seat(id, a!.playerId, a!.deckId, 1);
     await seat(id, b!.playerId, b!.deckId, 2);
@@ -180,7 +180,7 @@ describe("game players", () => {
   });
 
   it("have at most one winner, who was not knocked out", async () => {
-    const [a, b] = await addPod(2);
+    const [a, b] = await addRoster(2);
     const id = await addGame();
     const rowA = await seat(id, a!.playerId, a!.deckId, 1);
     const rowB = await seat(id, b!.playerId, b!.deckId, 2);
@@ -190,7 +190,7 @@ describe("game players", () => {
   });
 
   it("record who knocked a player out, but not themselves", async () => {
-    const [a, b] = await addPod(2);
+    const [a, b] = await addRoster(2);
     const id = await addGame();
     const rowB = await seat(id, b!.playerId, b!.deckId, 2);
     await seat(id, a!.playerId, a!.deckId, 1);

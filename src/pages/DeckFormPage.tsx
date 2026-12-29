@@ -3,6 +3,7 @@ import { LIMITS, detectDeckSource, type DeckInput, type Player } from "../../sha
 import { ApiRequestError, api, errorMessage } from "../api";
 import { Field, Loading, Notice, Page } from "../components/ui";
 import { Link, navigate } from "../router";
+import { usePod } from "../session";
 import { SOURCE_LABELS } from "./deckText";
 
 interface Form {
@@ -23,6 +24,7 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
   const editing = id !== undefined;
   const fromPlayer = query.get("from") === "player";
   const presetOwner = query.get("owner") ?? "";
+  const pod = usePod();
 
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [form, setForm] = useState<Form>({ ...EMPTY, ownerId: presetOwner });
@@ -35,9 +37,11 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.players(), editing ? api.deck(id) : Promise.resolve(null)]).then(
-      ([ps, deck]) => {
+    Promise.all([api.players(pod.id), editing ? api.deck(pod.id, id) : Promise.resolve(null)]).then(
+      ([all, deck]) => {
         if (cancelled) return;
+        // Members can only pick themselves as the owner (or see who owns it).
+        const ps = all.filter((p) => pod.permissions.editDecksOf(p.id) || p.id === deck?.ownerId);
         setPlayers(ps);
         if (deck) {
           setOriginalOwner(deck.ownerId);
@@ -58,7 +62,8 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
     return () => {
       cancelled = true;
     };
-  }, [editing, id, presetOwner]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, id, presetOwner, pod.id, pod.role, pod.playerId]);
 
   function set<K extends keyof Form>(key: K, value: Form[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -81,7 +86,7 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
       url: form.url,
     };
     try {
-      const deck = editing ? await api.updateDeck(id, input) : await api.createDeck(input);
+      const deck = editing ? await api.updateDeck(pod.id, id, input) : await api.createDeck(pod.id, input);
       navigate(doneTarget(deck.ownerId), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
@@ -94,7 +99,7 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
     setBusy("deleting");
     setError(null);
     try {
-      await api.deleteDeck(id);
+      await api.deleteDeck(pod.id, id);
       navigate(doneTarget(originalOwner), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err) });
@@ -102,6 +107,8 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
     }
   }
 
+  // A member looking at someone else's deck sees it read-only.
+  const readOnly = editing && originalOwner !== null && !pod.permissions.editDecksOf(originalOwner);
   const fieldError = (field: string) => (error?.field === field ? error.message : undefined);
   const detected = form.url.trim() ? detectDeckSource(form.url) : null;
   const back = fromPlayer && (originalOwner ?? presetOwner)
@@ -110,11 +117,13 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
 
   return (
     <Page
-      title={editing ? "Edit deck" : "Add deck"}
+      title={readOnly ? form.name || "Deck" : editing ? "Edit deck" : "Add deck"}
+      eyebrow={pod.name}
       back={back}
       action={
         players &&
-        players.length > 0 && (
+        players.length > 0 &&
+        !readOnly && (
           <button type="submit" form="deck-form" className="primary" disabled={busy !== null}>
             {busy === "saving" ? "Saving…" : editing ? "Save" : "Add deck"}
           </button>
@@ -125,11 +134,23 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
       {!players && !loadError && <Loading />}
       {players && players.length === 0 && (
         <Notice kind="info">
-          Add a player first, then you can give them decks. <Link to="/players/new">Add a player</Link>
+          {pod.permissions.editRoster ? (
+            <>
+              Add a player first, then you can give them decks. <Link to="/players/new">Add a player</Link>
+            </>
+          ) : (
+            <>
+              Add yourself to the roster first, then you can add your decks. <Link to="/pod/me">Add yourself</Link>
+            </>
+          )}
         </Notice>
+      )}
+      {readOnly && (
+        <Notice kind="info">Only the deck's owner and the pod's editors can change this deck.</Notice>
       )}
       {players && players.length > 0 && (
         <form id="deck-form" onSubmit={(e) => void submit(e)} noValidate>
+          <fieldset disabled={readOnly} className="plain">
           <div className="field">
             <label htmlFor={ownerFieldId}>Owner</label>
             <select
@@ -196,9 +217,11 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
               </button>
             </>
           ) : (
-            <button type="button" className="text-button" onClick={() => setShowPartner(true)}>
-              + Add a partner or background
-            </button>
+            !readOnly && (
+              <button type="button" className="text-button" onClick={() => setShowPartner(true)}>
+                + Add a partner or background
+              </button>
+            )
           )}
 
           <Field
@@ -223,9 +246,10 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
             error={fieldError("url")}
           />
 
+          </fieldset>
           {error && !error.field && <Notice>{error.message}</Notice>}
 
-          {editing && (
+          {editing && !readOnly && (
             <section className="secondary-actions" aria-label="Manage deck">
               <button type="button" className="danger" onClick={() => void remove()} disabled={busy !== null}>
                 {busy === "deleting" ? "Deleting…" : "Delete deck"}

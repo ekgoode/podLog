@@ -1,8 +1,41 @@
 import { env } from "cloudflare:workers";
 
-export async function addPlayer(name: string): Promise<number> {
-  const row = await env.DB.prepare("INSERT INTO players (name) VALUES (?) RETURNING id")
-    .bind(name)
+let testPodId: number | null = null;
+
+/** Creates a user. */
+export async function addUser(email: string, displayName = email.split("@")[0]!): Promise<number> {
+  const row = await env.DB.prepare("INSERT INTO users (email, display_name) VALUES (?, ?) RETURNING id")
+    .bind(email, displayName)
+    .first<{ id: number }>();
+  return row!.id;
+}
+
+/** Creates a pod, optionally with an owner. */
+export async function addPod(name = "Test pod", ownerId?: number): Promise<number> {
+  const row = await env.DB.prepare("INSERT INTO pods (name, created_by_user_id) VALUES (?, ?) RETURNING id")
+    .bind(name, ownerId ?? null)
+    .first<{ id: number }>();
+  if (ownerId !== undefined) await addMember(row!.id, ownerId, "owner");
+  return row!.id;
+}
+
+export async function addMember(podId: number, userId: number, role: "owner" | "editor" | "member") {
+  await env.DB.prepare("INSERT INTO pod_members (pod_id, user_id, role) VALUES (?, ?, ?)").bind(podId, userId, role).run();
+}
+
+/** The pod that helpers use when none is given. Created on first use in each test. */
+export async function defaultPod(): Promise<number> {
+  if (testPodId !== null) {
+    const exists = await env.DB.prepare("SELECT 1 FROM pods WHERE id = ?").bind(testPodId).first();
+    if (exists) return testPodId;
+  }
+  testPodId = await addPod();
+  return testPodId;
+}
+
+export async function addPlayer(name: string, podId?: number): Promise<number> {
+  const row = await env.DB.prepare("INSERT INTO players (pod_id, name) VALUES (?, ?) RETURNING id")
+    .bind(podId ?? (await defaultPod()), name)
     .first<{ id: number }>();
   return row!.id;
 }
@@ -16,9 +49,9 @@ export async function addDeck(ownerId: number, name = "Deck", commander = "Atrax
   return row!.id;
 }
 
-export async function addGame(playedOn = "2026-12-16"): Promise<number> {
-  const row = await env.DB.prepare("INSERT INTO games (played_on) VALUES (?) RETURNING id")
-    .bind(playedOn)
+export async function addGame(playedOn = "2026-12-16", podId?: number): Promise<number> {
+  const row = await env.DB.prepare("INSERT INTO games (pod_id, played_on) VALUES (?, ?) RETURNING id")
+    .bind(podId ?? (await defaultPod()), playedOn)
     .first<{ id: number }>();
   return row!.id;
 }
@@ -33,11 +66,11 @@ export async function seat(gameId: number, playerId: number, deckId: number, sea
 }
 
 /** Creates `count` players, each with one deck. */
-export async function addPod(count: number, prefix = "P"): Promise<{ playerId: number; deckId: number }[]> {
-  const pod = [];
+export async function addRoster(count: number, prefix = "P", podId?: number): Promise<{ playerId: number; deckId: number }[]> {
+  const roster = [];
   for (let i = 1; i <= count; i++) {
-    const playerId = await addPlayer(`${prefix}${i}`);
-    pod.push({ playerId, deckId: await addDeck(playerId) });
+    const playerId = await addPlayer(`${prefix}${i}`, podId);
+    roster.push({ playerId, deckId: await addDeck(playerId) });
   }
-  return pod;
+  return roster;
 }

@@ -4,16 +4,118 @@ export const DECK_SOURCES = ["archidekt", "moxfield", "manual"] as const;
 export type DeckSource = (typeof DECK_SOURCES)[number];
 
 export const LIMITS = {
+  displayName: 40,
+  podName: 60,
   playerName: 40,
   deckName: 80,
   commander: 150,
   url: 500,
 } as const;
 
+// ---------------------------------------------------------------- accounts and pods
+
+export const ROLES = ["owner", "editor", "member"] as const;
+export type Role = (typeof ROLES)[number];
+/** Roles an invite or the owner can give. There's only ever one owner. */
+export type AssignableRole = Exclude<Role, "owner">;
+
+export const ROLE_LABELS: Record<Role, string> = { owner: "Owner", editor: "Editor", member: "Member" };
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  owner: "Runs the pod: invites people, sets roles, plus everything editors can do.",
+  editor: "Adds and edits players, decks and games for the whole pod.",
+  member: "Sees everything, and manages their own player and decks.",
+};
+
+const RANK: Record<Role, number> = { member: 1, editor: 2, owner: 3 };
+export function atLeast(role: Role, needed: Role): boolean {
+  return RANK[role] >= RANK[needed];
+}
+
+/** What a role can do. The Worker enforces these; the app uses them to hide buttons. */
+export const can = {
+  /** Rename the pod, invite people, change roles, remove members. */
+  managePod: (role: Role) => role === "owner",
+  /** Add, rename and delete any player; link or unlink anyone. */
+  editRoster: (role: Role) => atLeast(role, "editor"),
+  /** Add, edit and delete any deck. Members can still edit their own player's decks. */
+  editAllDecks: (role: Role) => atLeast(role, "editor"),
+};
+
+export interface User {
+  id: number;
+  email: string;
+  displayName: string;
+}
+
+export interface PodSummary {
+  id: number;
+  name: string;
+  role: Role;
+  /** Your player in this pod, if you've linked one. */
+  playerId: number | null;
+  playerName: string | null;
+  memberCount: number;
+}
+
+export interface MeResponse {
+  user: User;
+  pods: PodSummary[];
+}
+
+export interface Member {
+  userId: number;
+  displayName: string;
+  /** Only shown to the pod owner. */
+  email?: string;
+  role: Role;
+  joinedAt: string;
+  playerId: number | null;
+  playerName: string | null;
+}
+
+export interface Invite {
+  id: number;
+  role: AssignableRole;
+  createdAt: string;
+  expiresAt: string;
+  maxUses: number | null;
+  uses: number;
+  createdBy: string | null;
+  /** active, or why it can't be used any more */
+  state: "active" | "expired" | "used_up" | "revoked";
+}
+
+/** Returned once, when the invite is created. Only a hash of the token is stored. */
+export interface CreatedInvite extends Invite {
+  token: string;
+}
+
+export interface InviteInput {
+  role: AssignableRole;
+  /** 1 to 30 */
+  days: number;
+  /** null for any number of uses */
+  maxUses: number | null;
+}
+
+export interface InvitePreview {
+  podId: number;
+  podName: string;
+  role: AssignableRole;
+  invitedBy: string | null;
+  /** Set if you're already in the pod; accepting just takes you there. */
+  yourRole: Role | null;
+}
+
+// ---------------------------------------------------------------- roster
+
 export interface Player {
   id: number;
   name: string;
   deckCount: number;
+  /** The account linked to this player, if any. */
+  userId: number | null;
+  linkedName: string | null;
 }
 
 export interface Deck {
@@ -29,6 +131,8 @@ export interface Deck {
 
 export interface PlayerInput {
   name: string;
+  /** Link the new player to your own account. The only way members can add a player. */
+  me?: boolean;
 }
 
 export interface DeckInput {

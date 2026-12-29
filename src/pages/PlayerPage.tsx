@@ -2,36 +2,59 @@ import { useState } from "react";
 import { api, errorMessage } from "../api";
 import { Empty, Loading, Notice, Page, RowLink } from "../components/ui";
 import { Link, navigate } from "../router";
+import { usePod, useSession } from "../session";
 import { useLoad } from "../useLoad";
 import { commanderLine } from "./deckText";
 
 export function PlayerPage({ id }: { id: number }) {
-  const [data, reload] = useLoad(() => Promise.all([api.player(id), api.decks(id)]), [id]);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const pod = usePod();
+  const { refresh } = useSession();
+  const [data, reload] = useLoad(() => Promise.all([api.player(pod.id, id), api.decks(pod.id, id)]), [pod.id, id]);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const player = data.state === "ready" ? data.data[0] : null;
   const decks = data.state === "ready" ? data.data[1] : [];
+  const isMe = player !== null && player.id === pod.playerId;
+  const canEditDecks = pod.permissions.editDecksOf(id);
+  const canRename = pod.permissions.editRoster || isMe;
 
-  async function remove() {
-    if (!player || !confirm(`Delete ${player.name}? This can't be undone.`)) return;
-    setDeleting(true);
-    setDeleteError(null);
+  async function run(work: () => Promise<unknown>, after?: () => void) {
+    setBusy(true);
+    setActionError(null);
     try {
-      await api.deletePlayer(id);
-      navigate("/players", { replace: true });
+      await work();
+      await refresh();
+      if (after) after();
+      else reload();
     } catch (err) {
-      setDeleteError(errorMessage(err));
-      setDeleting(false);
+      setActionError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
+  }
+
+  function remove() {
+    if (!player || !confirm(`Delete ${player.name}? This can't be undone.`)) return;
+    void run(() => api.deletePlayer(pod.id, id), () => navigate("/players", { replace: true }));
+  }
+
+  function unlink() {
+    if (!player) return;
+    const question = isMe
+      ? `Unlink yourself from ${player.name}? Their games and decks stay.`
+      : `Unlink ${player.linkedName ?? "this account"} from ${player.name}?`;
+    if (confirm(question)) void run(() => api.unlink(pod.id, id));
   }
 
   return (
     <Page
       title={player?.name ?? "Player"}
+      eyebrow={pod.name}
       back={{ to: "/players", label: "Players" }}
       action={
-        player && (
+        player &&
+        canEditDecks && (
           <button type="button" className="primary" onClick={() => navigate(`/decks/new?owner=${id}&from=player`)}>
             Add deck
           </button>
@@ -46,6 +69,13 @@ export function PlayerPage({ id }: { id: number }) {
       )}
       {player && (
         <>
+          <p className="muted">
+            {isMe
+              ? "This is you."
+              : player.linkedName
+                ? `Linked to ${player.linkedName}'s account.`
+                : "Not linked to an account yet."}
+          </p>
           <section aria-labelledby="decks-heading">
             <h2 id="decks-heading">Decks</h2>
             {decks.length === 0 ? (
@@ -60,13 +90,27 @@ export function PlayerPage({ id }: { id: number }) {
           </section>
 
           <section className="secondary-actions" aria-label="Manage player">
-            <Link to={`/players/${id}/edit`} className="button secondary">
-              Rename {player.name}
-            </Link>
-            <button type="button" className="danger" onClick={() => void remove()} disabled={deleting}>
-              {deleting ? "Deleting…" : `Delete ${player.name}`}
-            </button>
-            {deleteError && <Notice>{deleteError}</Notice>}
+            {player.userId === null && pod.playerId === null && (
+              <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => api.linkMe(pod.id, id))}>
+                This is me
+              </button>
+            )}
+            {canRename && (
+              <Link to={`/players/${id}/edit`} className="button secondary">
+                Rename {isMe ? "yourself" : player.name}
+              </Link>
+            )}
+            {player.userId !== null && (isMe || pod.permissions.editRoster) && (
+              <button type="button" className="secondary" disabled={busy} onClick={unlink}>
+                {isMe ? "This isn't me" : "Unlink account"}
+              </button>
+            )}
+            {pod.permissions.editRoster && (
+              <button type="button" className="danger" onClick={remove} disabled={busy}>
+                Delete {player.name}
+              </button>
+            )}
+            {actionError && <Notice>{actionError}</Notice>}
           </section>
         </>
       )}

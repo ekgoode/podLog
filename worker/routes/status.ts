@@ -1,4 +1,5 @@
-import { TABLES, type Environment, type StatusResponse, type TableName } from "../../shared/status";
+import { TABLES, type Environment, type SignIn, type StatusResponse, type TableName } from "../../shared/status";
+import { accessConfig } from "../auth";
 import { json } from "../http";
 
 function environmentOf(env: Env): Environment {
@@ -6,8 +7,15 @@ function environmentOf(env: Env): Environment {
   return value === "production" || value === "preview" ? value : "development";
 }
 
+function signInOf(env: Env, environment: Environment): SignIn {
+  if (environment === "development") return "development";
+  return accessConfig(env) ? "access" : "not_configured";
+}
+
+/** Works without signing in, so it can show what's wrong when sign-in isn't set up. */
 export async function getStatus(env: Env): Promise<Response> {
   const environment = environmentOf(env);
+  const signIn = signInOf(env, environment);
   const checkedAt = new Date().toISOString();
   try {
     // Table names come from a fixed list, never from the request.
@@ -27,6 +35,7 @@ export async function getStatus(env: Env): Promise<Response> {
     const body: StatusResponse = {
       database: "connected",
       environment,
+      signIn,
       tables,
       migrations: {
         applied: Number(m.applied ?? 0),
@@ -40,6 +49,7 @@ export async function getStatus(env: Env): Promise<Response> {
     const body: StatusResponse = {
       database: "error",
       environment,
+      signIn,
       error: err instanceof Error ? err.message : String(err),
       checkedAt,
     };

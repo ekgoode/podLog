@@ -1,12 +1,29 @@
 import { exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiError, Deck, Player } from "../shared/types";
 import { addGame, seat } from "./helpers";
+
+// These tests run as the owner of a fresh pod; /players and /decks are that pod's.
+let podId: number;
+
+beforeEach(async () => {
+  const res = await exports.default.fetch(
+    new Request("https://podlog.test/api/pods", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-podlog-dev-user": "owner@example.com" },
+      body: JSON.stringify({ name: "Test pod" }),
+    }),
+  );
+  const { pod } = (await res.json()) as { pod: { id: number } };
+  podId = pod.id;
+});
 
 function api(path: string, init: RequestInit & { json?: unknown } = {}) {
   const { json, ...rest } = init;
   const headers = new Headers(rest.headers);
+  if (!headers.has("x-podlog-dev-user")) headers.set("x-podlog-dev-user", "owner@example.com");
   if (json !== undefined) headers.set("content-type", "application/json");
+  if (path.startsWith("/players") || path.startsWith("/decks")) path = `/pods/${podId}${path}`;
   return exports.default.fetch(
     new Request(`https://podlog.test/api${path}`, {
       ...rest,
@@ -35,11 +52,11 @@ async function error(res: Response): Promise<ApiError> {
 describe("players API", () => {
   it("creates, lists, renames and shows players", async () => {
     const alex = await createPlayer("  Alex  ");
-    expect(alex).toEqual({ id: expect.any(Number), name: "Alex", deckCount: 0 });
+    expect(alex).toEqual({ id: expect.any(Number), name: "Alex", deckCount: 0, userId: null, linkedName: null });
     await createPlayer("bea");
 
     const list = (await (await api("/players")).json()) as { players: Player[] };
-    expect(list.players.map((p) => p.name)).toEqual(["Alex", "bea"]);
+    expect(list.players.map((p) => p.name)).toEqual(["Alex", "bea", "Owner"]);
 
     const renamed = await api(`/players/${alex.id}`, { method: "PUT", json: { name: "Alexis" } });
     expect(renamed.status).toBe(200);
@@ -95,7 +112,7 @@ describe("players API", () => {
     expect((await error(withDecks)).error).toBe("Delete Alex's decks first");
 
     const bea = await createPlayer("Bea");
-    const gameId = await addGame();
+    const gameId = await addGame("2026-12-16", podId);
     await seat(gameId, bea.id, deck.id, 1);
     const played = await api(`/players/${bea.id}`, { method: "DELETE" });
     expect(played.status).toBe(409);
@@ -239,7 +256,7 @@ describe("decks API", () => {
     expect((await api(`/decks/${spare.id}`)).status).toBe(404);
 
     const played = await createDeck({ ownerId: alex.id, name: "Played", commander: "Kenrith" });
-    const gameId = await addGame();
+    const gameId = await addGame("2026-12-16", podId);
     await seat(gameId, alex.id, played.id, 1);
     const res = await api(`/decks/${played.id}`, { method: "DELETE" });
     expect(res.status).toBe(409);

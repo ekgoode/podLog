@@ -106,6 +106,14 @@ a {
   line-height: 1;
 }
 
+.eyebrow {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 h1 {
   margin: 0;
   font-size: 1.8rem;
@@ -135,6 +143,11 @@ h2 {
   display: grid;
   gap: 16px;
 }
+/* Spacing comes from the gap, not paragraph margins. */
+.stack > p,
+form > p {
+  margin: 0;
+}
 
 /* The screen's main action sits just above the tab bar, within thumb reach. */
 .page-action {
@@ -149,7 +162,9 @@ h2 {
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 200px));
+  /* One column per tab (2 to 4, depending on whether you're in a pod). */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 200px);
   justify-content: center;
   height: var(--nav-h);
   padding-bottom: env(safe-area-inset-bottom);
@@ -368,6 +383,112 @@ a:focus-visible {
   margin-top: 32px;
 }
 
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+.badge-quiet {
+  background: var(--border);
+  color: var(--text);
+}
+
+/* A form section with no visual chrome (used to disable a whole form). */
+fieldset.plain {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+/* Big radio options: the whole row is the tap target. */
+.choice {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.choice legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.choice-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--tap);
+  padding: 10px 14px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  cursor: pointer;
+}
+.choice-option + .choice-option {
+  margin-top: 8px;
+}
+.choice-option:has(input:checked) {
+  border-color: var(--accent);
+}
+.choice-option input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.choice-option > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A link to copy or share, shown once after creating an invite. */
+.share-box {
+  display: grid;
+  gap: 12px;
+}
+.share-url {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--border);
+  background: var(--bg);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Full-screen states before the app proper (signed out, not set up). */
+.gate {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+.gate h1 {
+  font-size: 2rem;
+}
+.gate p {
+  margin: 0;
+}
+.gate img {
+  justify-self: center;
+  width: 72px;
+  height: 72px;
+}
+
 /* ---------- Notices ---------- */
 
 .notice {
@@ -479,4 +600,26 @@ a:focus-visible {
   .counts li:nth-child(2) {
     border-top: none;
   }
+}
+
+/* A row-link that is a button (no navigation of its own). */
+button.row-button {
+  width: 100%;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A list row with its own button instead of a link. */
+.row-static {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 6px 12px 6px 16px;
+}
+.row-static .text-button {
+  padding: 0 8px;
 }

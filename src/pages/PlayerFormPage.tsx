@@ -3,10 +3,13 @@ import { LIMITS } from "../../shared/types";
 import { ApiRequestError, api, errorMessage } from "../api";
 import { Field, Loading, Notice, Page } from "../components/ui";
 import { navigate } from "../router";
+import { usePod, useSession } from "../session";
 
 /** Add a player (no id) or rename one. */
 export function PlayerFormPage({ id }: { id?: number }) {
   const editing = id !== undefined;
+  const pod = usePod();
+  const { refresh } = useSession();
   const [name, setName] = useState("");
   const [loaded, setLoaded] = useState(!editing);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -15,21 +18,22 @@ export function PlayerFormPage({ id }: { id?: number }) {
 
   useEffect(() => {
     if (!editing) return;
-    api.player(id).then(
+    api.player(pod.id, id).then(
       (p) => {
         setName(p.name);
         setLoaded(true);
       },
       (err: unknown) => setLoadError(errorMessage(err)),
     );
-  }, [editing, id]);
+  }, [editing, id, pod.id]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      const player = editing ? await api.updatePlayer(id, { name }) : await api.createPlayer({ name });
+      const player = editing ? await api.updatePlayer(pod.id, id, { name }) : await api.createPlayer(pod.id, { name });
+      if (player.id === pod.playerId) await refresh();
       navigate(`/players/${player.id}`, { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
@@ -42,6 +46,7 @@ export function PlayerFormPage({ id }: { id?: number }) {
   return (
     <Page
       title={editing ? "Rename player" : "Add player"}
+      eyebrow={pod.name}
       back={back}
       action={
         loaded && (

@@ -8,6 +8,8 @@ type State =
   | { kind: "unreachable"; message: string };
 
 const TABLE_LABELS: Record<TableName, string> = {
+  users: "Accounts",
+  pods: "Pods",
   players: "Players",
   decks: "Decks",
   games: "Games",
@@ -72,6 +74,26 @@ export function StatusPage() {
             <p className="state">
               <span className={`env env-${status.environment}`}>{ENVIRONMENT_LABELS[status.environment]}</span>
             </p>
+          </section>
+        )}
+
+        {status && (
+          <section className="card" aria-labelledby="signin-heading">
+            <h2 id="signin-heading">Sign-in</h2>
+            {status.signIn === "access" && (
+              <p className="state state-good">
+                <span className="dot" aria-hidden="true" /> Cloudflare Access
+              </p>
+            )}
+            {status.signIn === "not_configured" && (
+              <>
+                <p className="state state-bad">
+                  <span className="dot" aria-hidden="true" /> Not set up
+                </p>
+                <p className="detail">The Access team domain or audience tag is missing, so nobody can sign in.</p>
+              </>
+            )}
+            {status.signIn === "development" && <p className="state">Local test accounts</p>}
           </section>
         )}
 

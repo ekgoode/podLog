@@ -14,8 +14,11 @@
 //   3. Production: `wrangler deploy`. Preview: `wrangler versions upload`, which
 //      creates a preview version (with a preview URL) and does not change what
 //      production serves.
+//   4. If a pod has no owner (the data from before accounts existed), print a
+//      new one-time claim code for it. This step only warns if it fails.
 
 import { spawnSync } from "node:child_process";
+import { createHash, randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
 import { unstable_readConfig } from "wrangler";
 
@@ -103,6 +106,21 @@ function checkTarget(targetName) {
     fail(`${targetName} ENVIRONMENT var is "${config.vars?.ENVIRONMENT}", expected "${target.environmentVar}".`);
   }
 
+  // The dev sign-in stand-in must never be switched on in a deployed Worker.
+  if (config.vars?.DEV_USER_EMAIL !== undefined) {
+    fail(`${targetName} sets DEV_USER_EMAIL. That's for local development only; remove it from wrangler.jsonc.`);
+  }
+
+  // Sign-in: without these the Worker refuses every request, so don't ship it.
+  const team = config.vars?.ACCESS_TEAM_DOMAIN ?? "";
+  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/i.test(team)) {
+    fail(`${targetName} ACCESS_TEAM_DOMAIN "${team}" isn't a Cloudflare Access team domain (like name.cloudflareaccess.com). Set it in wrangler.jsonc.`);
+  }
+  const auds = String(config.vars?.ACCESS_AUD ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+  if (auds.length === 0 || !auds.every((a) => /^[0-9a-f]{64}$/i.test(a))) {
+    fail(`${targetName} ACCESS_AUD must be one or more 64-character Access audience tags. Set it in wrangler.jsonc.`);
+  }
+
   if (targetName === "preview") {
     if (!UUID.test(prodDb.database_id ?? "")) {
       fail("production database_id is not set, so the preview cannot be proven separate from it.");
@@ -129,6 +147,75 @@ function wrangler(args, { capture = false, env = {} } = {}) {
   return result.stdout ?? "";
 }
 
+// No 0/O, 1/I/L or U: easy to read out of a build log and type on a phone.
+const CLAIM_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+const CLAIM_DAYS = 7;
+
+/** Runs wrangler without stopping the deploy on failure. Returns stdout, or null. */
+function tryWrangler(args) {
+  const result = spawnSync("npx", ["--no-install", "wrangler", ...args], {
+    stdio: ["ignore", "pipe", "inherit"],
+    encoding: "utf8",
+    env: { ...process.env, CI: "true", WRANGLER_HIDE_BANNER: "true" },
+  });
+  return result.status === 0 ? result.stdout : null;
+}
+
+function d1Rows(stdout) {
+  const start = stdout.indexOf("[");
+  const parsed = JSON.parse(stdout.slice(start));
+  return parsed[0]?.results ?? [];
+}
+
+/**
+ * Pods with no owner can be claimed in the app with a one-time code. Only its
+ * hash goes in the database; the code itself appears only in this build log,
+ * which only people with access to the Cloudflare account can read.
+ */
+function issueClaimCodes(envFlag, targetName) {
+  console.log("\nChecking for pods with no owner...");
+  const out = tryWrangler([
+    "d1", "execute", "DB", "--remote", envFlag, "--json", "--command",
+    "SELECT p.id, p.name FROM pods p WHERE NOT EXISTS (SELECT 1 FROM pod_members m WHERE m.pod_id = p.id AND m.role = 'owner')",
+  ]);
+  let pods;
+  try {
+    pods = out === null ? null : d1Rows(out);
+  } catch {
+    pods = null;
+  }
+  if (pods === null) {
+    console.warn("⚠ Couldn't check for unclaimed pods. The deploy itself is fine; the next deploy will try again.");
+    return;
+  }
+  if (pods.length === 0) {
+    console.log("✔ Every pod has an owner.");
+    return;
+  }
+  for (const pod of pods) {
+    const id = Number(pod.id);
+    if (!Number.isSafeInteger(id)) continue;
+    let code = "";
+    for (let i = 0; i < 16; i++) code += CLAIM_ALPHABET[randomInt(CLAIM_ALPHABET.length)];
+    const hash = createHash("sha256").update(code).digest("hex");
+    const expires = new Date(Date.now() + CLAIM_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const saved = tryWrangler([
+      "d1", "execute", "DB", "--remote", envFlag, "--json", "--command",
+      `INSERT INTO pod_claim_codes (pod_id, code_hash, expires_at) VALUES (${id}, '${hash}', '${expires}') ` +
+        "ON CONFLICT (pod_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at",
+    ]);
+    if (saved === null) {
+      console.warn(`⚠ Couldn't save a claim code for pod ${id}. The next deploy will try again.`);
+      continue;
+    }
+    const pretty = code.match(/.{4}/g).join("-");
+    const line = "=".repeat(60);
+    console.log(`\n${line}\n  Pod "${String(pod.name)}" (${targetName}) has no owner yet.\n` +
+      `  To claim it, sign in to podlog, choose "Claim a pod", and enter:\n\n      ${pretty}\n\n` +
+      `  Works once, for ${CLAIM_DAYS} days. Each deploy replaces it with a new code.\n${line}`);
+  }
+}
+
 function main() {
   const [targetName, ...flags] = process.argv.slice(2);
   checkTarget(targetName);
@@ -152,6 +239,8 @@ function main() {
     // so each branch keeps the same preview link across pushes.
     wrangler(["versions", "upload", envFlag], { env: { WRANGLER_CI_GENERATE_PREVIEW_ALIAS: "true" } });
   }
+
+  issueClaimCodes(envFlag, targetName);
 }
 
 main();
