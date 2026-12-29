@@ -133,6 +133,12 @@ export interface Deck {
   url: string | null;
 }
 
+/** One of your own decks, from any pod you're linked to a player in. */
+export interface MyDeck extends Deck {
+  podId: number;
+  podName: string;
+}
+
 export interface PlayerInput {
   name: string;
   /** Link the new player to your own account. The only way members can add a player. */

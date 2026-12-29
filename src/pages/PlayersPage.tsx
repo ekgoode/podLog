@@ -10,17 +10,17 @@ export function PlayersPage() {
 
   // Editors add anyone. Members who aren't on the roster yet can add or find themselves.
   const action = pod.permissions.editRoster ? (
-    <button type="button" className="primary" onClick={() => navigate("/players/new")}>
+    <button type="button" className="primary" onClick={() => navigate(pod.path("/players/new"))}>
       Add player
     </button>
   ) : pod.playerId === null ? (
-    <button type="button" className="primary" onClick={() => navigate("/pod/me")}>
+    <button type="button" className="primary" onClick={() => navigate(pod.path("/me"))}>
       Add yourself
     </button>
   ) : null;
 
   return (
-    <Page title="Players" eyebrow={pod.name} action={action}>
+    <Page title="Players" eyebrow={pod.name} back={{ to: pod.path(""), label: "Pod" }} action={action}>
       {players.state === "loading" && <Loading />}
       {players.state === "error" && <Notice onRetry={reload}>{players.message}</Notice>}
       {players.state === "ready" &&
@@ -31,7 +31,7 @@ export function PlayersPage() {
             {players.data.map((p) => (
               <RowLink
                 key={p.id}
-                to={`/players/${p.id}`}
+                to={pod.path(`/players/${p.id}`)}
                 title={
                   <>
                     {p.name}

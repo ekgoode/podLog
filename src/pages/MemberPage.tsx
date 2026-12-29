@@ -47,7 +47,7 @@ export function MemberPage({ userId }: { userId: number }) {
       () => api.removeMember(pod.id, userId),
       () => {
         if (isSelf) void refresh().then(() => navigate("/", { replace: true }));
-        else navigate("/pod", { replace: true });
+        else navigate(pod.path("/members"), { replace: true });
       },
     );
   }
@@ -56,7 +56,7 @@ export function MemberPage({ userId }: { userId: number }) {
     <Page
       title={member?.displayName ?? "Member"}
       eyebrow={pod.name}
-      back={{ to: "/pod", label: "Pod" }}
+      back={{ to: pod.path("/members"), label: "Members" }}
       action={
         canChange &&
         member.role !== role && (
@@ -84,7 +84,7 @@ export function MemberPage({ userId }: { userId: number }) {
             <p>
               {member.playerId ? (
                 <>
-                  Plays as <Link to={`/players/${member.playerId}`}>{member.playerName}</Link>.
+                  Plays as <Link to={pod.path(`/players/${member.playerId}`)}>{member.playerName}</Link>.
                 </>
               ) : (
                 "Not on the roster yet."

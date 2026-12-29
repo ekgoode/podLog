@@ -1,4 +1,4 @@
-import type { MeResponse, PodSummary } from "../../shared/types";
+import type { MeResponse, MyDeck, PodSummary } from "../../shared/types";
 import type { Ctx } from "../context";
 import { json, readJson } from "../http";
 import { validateDisplayName } from "../validate";
@@ -29,4 +29,22 @@ export async function updateMe(ctx: Ctx): Promise<Response> {
   await ctx.db.prepare("UPDATE users SET display_name = ? WHERE id = ?").bind(displayName, ctx.user.id).run();
   const body: MeResponse = { user: { ...ctx.user, displayName }, pods: await listMyPods(ctx) };
   return json(body);
+}
+
+/** Decks owned by your player in each of your pods. */
+export async function getMyDecks(ctx: Ctx): Promise<Response> {
+  const { results } = await ctx.db
+    .prepare(
+      `SELECT d.id, d.owner_id AS ownerId, p.name AS ownerName, d.name, d.commander,
+              d.partner_commander AS partnerCommander, d.source, d.url,
+              p.pod_id AS podId, pods.name AS podName
+       FROM decks d
+       JOIN players p ON p.id = d.owner_id AND p.user_id = ?
+       JOIN pod_members m ON m.pod_id = p.pod_id AND m.user_id = p.user_id
+       JOIN pods ON pods.id = p.pod_id
+       ORDER BY pods.name COLLATE NOCASE, pods.id, d.name COLLATE NOCASE`,
+    )
+    .bind(ctx.user.id)
+    .all<MyDeck>();
+  return json({ decks: results });
 }

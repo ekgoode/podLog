@@ -50,7 +50,7 @@ export function GamePage({ id }: { id: number }) {
     setBusy(true);
     try {
       await api.deleteGame(pod.id, id);
-      navigate("/games", { replace: true });
+      navigate(pod.path("/games"), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -64,12 +64,12 @@ export function GamePage({ id }: { id: number }) {
     <Page
       title={current ? resultTitle({ ...current, winnerName: winnerName(current) }) : "Game"}
       eyebrow={current ? formatDate(current.playedOn) : pod.name}
-      back={{ to: "/games", label: "Games" }}
+      back={{ to: pod.path("/games"), label: "Games" }}
       action={
         current &&
         canEdit &&
         live && (
-          <button type="button" className="primary" onClick={() => navigate(`/games/${id}/finish`)} disabled={busy}>
+          <button type="button" className="primary" onClick={() => navigate(pod.path(`/games/${id}/finish`))} disabled={busy}>
             {standing.length === 1 ? `Finish: ${standing[0]!.playerName} wins` : "Finish game"}
           </button>
         )
@@ -112,11 +112,11 @@ export function GamePage({ id }: { id: number }) {
           {canEdit && (
             <section className="secondary-actions" aria-label="Manage game">
               {!live && (
-                <Link to={`/games/${id}/finish`} className="button secondary">
+                <Link to={pod.path(`/games/${id}/finish`)} className="button secondary">
                   Edit result
                 </Link>
               )}
-              <Link to={`/games/${id}/players`} className="button secondary">
+              <Link to={pod.path(`/games/${id}/players`)} className="button secondary">
                 Edit players &amp; decks
               </Link>
               <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>

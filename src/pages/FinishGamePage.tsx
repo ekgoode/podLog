@@ -61,7 +61,7 @@ export function FinishGamePage({ id }: { id: number }) {
         turns: turns ? Number(turns) : null,
         notes: notes || null,
       });
-      navigate(`/games/${id}`, { replace: true });
+      navigate(pod.path(`/games/${id}`), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
       setSaving(null);
@@ -73,7 +73,7 @@ export function FinishGamePage({ id }: { id: number }) {
     setSaving("reopen");
     try {
       await api.updateGame(pod.id, id, { ...gameToInput(game), result: null, winnerId: null, winType: null });
-      navigate(`/games/${id}`, { replace: true });
+      navigate(pod.path(`/games/${id}`), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err) });
       setSaving(null);
@@ -87,7 +87,7 @@ export function FinishGamePage({ id }: { id: number }) {
     <Page
       title={game?.status === "finished" ? "Edit result" : "Finish game"}
       eyebrow={pod.name}
-      back={{ to: `/games/${id}`, label: "Game" }}
+      back={{ to: pod.path(`/games/${id}`), label: "Game" }}
       action={
         game &&
         pod.permissions.editGames && (

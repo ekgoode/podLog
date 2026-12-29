@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from "react";
 import type { Environment } from "../../shared/status";
-import { LIMITS, ROLE_LABELS } from "../../shared/types";
+import { LIMITS, type MyDeck } from "../../shared/types";
 import { DEV_USER_KEY, SIGN_OUT_URL, api, errorMessage } from "../api";
-import { Field, Notice, Page } from "../components/ui";
-import { Link, navigate } from "../router";
-import { useSession } from "../session";
+import { Empty, Field, Loading, Notice, Page, RowLink } from "../components/ui";
+import { Link } from "../router";
+import { podPath, useSession } from "../session";
+import { useLoad } from "../useLoad";
+import { commanderLine } from "./deckText";
 
-/** Your own account: name, email, your pods, sign out. */
-export function AccountPage({ environment }: { environment: Environment | null }) {
-  const { user, pods, pod: current, choosePod, setMe } = useSession();
+/** Your own things: name, email, your decks, sign out. */
+export function MePage({ environment }: { environment: Environment | null }) {
+  const { user, setMe } = useSession();
+  const [decks, reloadDecks] = useLoad(() => api.myDecks(), []);
   const [name, setName] = useState(user.displayName);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +45,8 @@ export function AccountPage({ environment }: { environment: Environment | null }
 
   return (
     <Page
-      title="Account"
+      title={user.displayName}
+      eyebrow="Me"
       action={
         <button type="button" className="secondary" onClick={signOut}>
           Sign out
@@ -73,52 +77,18 @@ export function AccountPage({ environment }: { environment: Environment | null }
         {saved && <p className="muted" role="status">Saved.</p>}
       </form>
 
-      <section aria-labelledby="pods-heading">
-        <h2 id="pods-heading">Your pods</h2>
-        {pods.length === 0 ? (
-          <p className="empty">You're not in a pod yet.</p>
-        ) : (
-          <ul className="list">
-            {pods.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  className="row-link row-button"
-                  onClick={() => {
-                    choosePod(p.id);
-                    navigate("/games");
-                  }}
-                >
-                  <span className="row-text">
-                    <span className="row-title">
-                      {p.name}
-                      {p.id === current?.id && <span className="badge">Current</span>}
-                    </span>
-                    <span className="row-detail">
-                      {ROLE_LABELS[p.role]} · {p.memberCount} member{p.memberCount === 1 ? "" : "s"}
-                      {p.playerName ? ` · plays as ${p.playerName}` : ""}
-                    </span>
-                  </span>
-                  <span className="chevron" aria-hidden="true">
-                    ›
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="secondary-actions">
-          <Link to="/pods/new" className="button secondary">
-            Start a new pod
-          </Link>
-          <Link to="/claim" className="button secondary">
-            Claim a pod with a code
-          </Link>
-          <Link to="/status" className="button secondary">
-            App status
-          </Link>
-        </div>
+      <section aria-labelledby="decks-heading">
+        <h2 id="decks-heading">Your decks</h2>
+        {decks.state === "loading" && <Loading />}
+        {decks.state === "error" && <Notice onRetry={reloadDecks}>{decks.message}</Notice>}
+        {decks.state === "ready" && <MyDecks decks={decks.data} />}
       </section>
+
+      <div className="secondary-actions">
+        <Link to="/status" className="button secondary">
+          App status
+        </Link>
+      </div>
 
       {environment === "development" && <DevUserSwitcher email={user.email} />}
     </Page>
@@ -146,5 +116,53 @@ function DevUserSwitcher({ email }: { email: string }) {
         <Notice kind="info">Only on your own computer. Deployed podlog uses Cloudflare Access instead.</Notice>
       </form>
     </section>
+  );
+}
+
+/**
+ * Decks belong to your player in a pod, so they're grouped by pod. Each pod
+ * where you're on the roster gets its own "Add a deck" link.
+ */
+function MyDecks({ decks }: { decks: MyDeck[] }) {
+  const { pods } = useSession();
+  const linked = pods.filter((p) => p.playerId !== null);
+
+  if (linked.length === 0) {
+    return (
+      <Empty>
+        Your decks live with your player in a pod. {pods.length === 0 ? "Join or start a pod first." : "Link yourself to a player in your pod first."}
+        {pods.length > 0 && (
+          <>
+            {" "}
+            <Link to={podPath(pods[0]!.id, "/me")}>Which player are you?</Link>
+          </>
+        )}
+      </Empty>
+    );
+  }
+
+  return (
+    <div className="stack">
+      {linked.map((pod) => {
+        const mine = decks.filter((d) => d.podId === pod.id);
+        return (
+          <div key={pod.id} className="stack">
+            {linked.length > 1 && <p className="eyebrow">{pod.name}</p>}
+            {mine.length > 0 ? (
+              <ul className="list">
+                {mine.map((d) => (
+                  <RowLink key={d.id} to={podPath(pod.id, `/decks/${d.id}?from=me`)} title={d.name} detail={commanderLine(d)} />
+                ))}
+              </ul>
+            ) : (
+              <Empty>No decks yet.</Empty>
+            )}
+            <Link to={podPath(pod.id, `/decks/new?owner=${pod.playerId}&from=me`)} className="button secondary">
+              Add a deck{linked.length > 1 ? ` in ${pod.name}` : ""}
+            </Link>
+          </div>
+        );
+      })}
+    </div>
   );
 }

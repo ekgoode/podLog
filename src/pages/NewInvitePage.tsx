@@ -31,7 +31,7 @@ export function NewInvitePage() {
 
   if (!pod.permissions.managePod) {
     return (
-      <Page title="Invite people" eyebrow={pod.name} back={{ to: "/pod", label: "Pod" }}>
+      <Page title="Invite people" eyebrow={pod.name} back={{ to: pod.path("/members"), label: "Members" }}>
         <Notice kind="info">Only the pod owner can invite people. Ask them for a link.</Notice>
       </Page>
     );
@@ -58,7 +58,7 @@ export function NewInvitePage() {
       <Page
         title="Invite link ready"
         eyebrow={pod.name}
-        back={{ to: "/pod", label: "Pod" }}
+        back={{ to: pod.path("/members"), label: "Members" }}
         action={
           <button type="button" className="primary" onClick={() => void share()}>
             Share link
@@ -85,7 +85,7 @@ export function NewInvitePage() {
           </button>
           <Notice kind="info">This link is only shown now. If you lose it, cancel it on the Pod screen and make a new one.</Notice>
           {error && <Notice>{error}</Notice>}
-          <button type="button" className="secondary" onClick={() => navigate("/pod")}>
+          <button type="button" className="secondary" onClick={() => navigate(pod.path("/members"))}>
             Done
           </button>
         </div>
@@ -97,7 +97,7 @@ export function NewInvitePage() {
     <Page
       title="Invite people"
       eyebrow={pod.name}
-      back={{ to: "/pod", label: "Pod" }}
+      back={{ to: pod.path("/members"), label: "Members" }}
       action={
         <button type="button" className="primary" onClick={() => void create()} disabled={busy}>
           {busy ? "Making link…" : "Make invite link"}

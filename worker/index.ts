@@ -3,7 +3,7 @@ import { HttpError, json, parseId } from "./http";
 import { createDeck, deleteDeck, listDecks, showDeck, updateDeck } from "./routes/decks";
 import { createGame, deleteGame, listGames, showGame, updateGame } from "./routes/games";
 import { acceptInvite, createInvite, listInvites, previewInvite, revokeInvite } from "./routes/invites";
-import { getMe, updateMe } from "./routes/me";
+import { getMe, getMyDecks, updateMe } from "./routes/me";
 import { getMembers, removeMember, setMemberRole } from "./routes/members";
 import { claimPod, createPod, renamePod, showPod } from "./routes/pods";
 import { createPlayer, deletePlayer, linkMe, listPlayers, showPlayer, unlink, updatePlayer } from "./routes/players";
@@ -28,6 +28,7 @@ const id = (params: Params, key: string, what: string) => parseId(params[key], w
 const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
   ["status", { GET: open(getStatus) }],
   ["me", { GET: user(getMe), PUT: user(updateMe) }],
+  ["me/decks", { GET: user(getMyDecks) }],
   ["pods", { POST: user(createPod) }],
   ["claim", { POST: user(claimPod) }],
   ["invites/:token", { GET: user((c, p) => previewInvite(c, p.token!)) }],
