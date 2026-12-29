@@ -4,7 +4,7 @@ import { Empty, Loading, Notice, Page, RowLink } from "../components/ui";
 import { Link, navigate } from "../router";
 import { usePod, useSession } from "../session";
 import { useLoad } from "../useLoad";
-import { commanderLine } from "./deckText";
+import { DeckTitle, commanderLine } from "./deckText";
 
 export function PlayerPage({ id }: { id: number }) {
   const pod = usePod();
@@ -83,7 +83,7 @@ export function PlayerPage({ id }: { id: number }) {
             ) : (
               <ul className="list">
                 {decks.map((d) => (
-                  <RowLink key={d.id} to={pod.path(`/decks/${d.id}`)} title={d.name} detail={commanderLine(d)} />
+                  <RowLink key={d.id} to={pod.path(`/decks/${d.id}`)} title={<DeckTitle deck={d} />} detail={commanderLine(d)} />
                 ))}
               </ul>
             )}

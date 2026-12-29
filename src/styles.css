@@ -750,3 +750,76 @@ button.row-button {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---- Deck colors */
+.pips {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: -0.1em;
+}
+.pip {
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 50%;
+  border: 1px solid rgb(0 0 0 / 0.35);
+}
+.pip-W { background: #f4efd0; }
+.pip-U { background: #2a74c5; }
+.pip-B { background: #2b2433; }
+.pip-R { background: #d8402e; }
+.pip-G { background: #2b8a4b; }
+.pip-C { background: #b9b4c4; }
+@media (prefers-color-scheme: dark) {
+  .pip { border-color: rgb(255 255 255 / 0.45); }
+}
+
+/* ---- Commander suggestions: a list right under the field, big enough to tap. */
+.suggestions-wrap {
+  margin-top: 4px;
+}
+/* Room above a field scrolled to the top for its suggestions. */
+.commander-field input {
+  scroll-margin-top: 16px;
+}
+.suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  overflow: hidden;
+}
+.suggestions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.suggestions li + li {
+  border-top: 1px solid var(--border);
+}
+.suggestions li.active,
+.suggestions li:active {
+  background: var(--bg);
+}
+.suggestion-name {
+  font-weight: 600;
+}
+.suggestions-status {
+  margin: 0;
+}
+.deck-colors {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+}
+.badge-warn {
+  background: var(--warn);
+  color: #fff;
+}

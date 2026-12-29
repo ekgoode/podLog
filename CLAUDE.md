@@ -35,6 +35,10 @@ API and a D1 database (binding `DB`).
     finds or creates the user, loads pod membership, `requireRole`.
   - `worker/routes/`: one file per resource (`status`, `me`, `pods`, `members`,
     `invites`, `players`, `decks`, `games`).
+  - `worker/scryfall.ts`: card lookups on Scryfall (commander suggestions and
+    checks, kept in memory for 12 hours). `worker/deckColors.ts`: checks a deck's
+    commanders when it's saved, and checks older or unchecked decks in the
+    background after they're loaded.
   - `worker/validate.ts`: request validation. `worker/http.ts`: JSON responses,
     `HttpError` (thrown by handlers, becomes `{ error, field? }`), constraint-error helpers.
 - `shared/`: types and helpers used by both the Worker and the app (`types.ts`, `status.ts`).
@@ -99,6 +103,9 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 - `GET|POST /api/pods/:podId/decks` (`?ownerId=` to filter), `GET|PUT|DELETE .../decks/:id`.
   Leave `source` out and the server works it out from `url` (Moxfield, Archidekt
   or manual).
+- `GET /api/commanders?q=lath[&partner=1]`: commander suggestions while typing
+  (`partner=1` also suggests backgrounds). `available: false` when Scryfall can't
+  be reached.
 - `GET|POST /api/pods/:podId/games`, `GET|PUT|DELETE .../games/:id`. A game is
   saved whole (`GameInput`: date, seats in turn order with player, deck and
   knock-out, result, winner, win type, turns, notes). PUT replaces everything in
@@ -107,6 +114,20 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
   No result means the game is still in progress. Decks can be borrowed (any deck
   in the pod).
 - Players and decks that have been in a game can't be deleted (409).
+
+## Deck colors
+
+- A deck's colors come from its commander (and partner or background), looked
+  up on Scryfall. Only card names are sent. `decks.color_identity` is WUBRG order,
+  `''` for colorless, NULL for unknown; `commander_status` is `ok`, `not_found`
+  or NULL (not checked yet).
+- Saving a deck checks its commanders: real ones are stored with their official
+  spelling and colors; anything else is refused with a field error (with a
+  "did you mean" when Scryfall has a close match). If Scryfall is down the deck
+  saves as typed and unchecked, and it's checked again later (at most every 6
+  hours, 10 decks per request, after the response is sent).
+- Older decks that don't match are marked `not_found` ("Check commander name" in
+  the app) and must get a real commander on their next save.
 
 ## Commands
 
@@ -163,3 +184,8 @@ Access settings.
   protect finished games would block replacing its seats. A new game's seats refer
   to it with `(SELECT MAX(id) FROM games)`, which is safe inside the batch's transaction.
 - Tests sign in by sending `x-podlog-dev-user` (vitest sets ENVIRONMENT=development).
+- Tests never reach the real Scryfall: `test/fakeScryfall.ts` answers instead
+  (it knows a few cards; unknown names answer 503, as if Scryfall were down).
+  For a local run with a stand-in server, pass
+  `--var SCRYFALL_API_URL:http://localhost:<port>` to `wrangler dev`; that var is
+  ignored unless ENVIRONMENT is development.

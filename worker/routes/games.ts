@@ -35,6 +35,7 @@ async function getGame(ctx: PodCtx, id: number): Promise<Game> {
       .prepare(
         `SELECT gp.seat, gp.player_id AS playerId, p.name AS playerName,
                 gp.deck_id AS deckId, d.name AS deckName, d.commander, d.partner_commander AS partnerCommander,
+                d.color_identity AS colorIdentity,
                 o.name AS deckOwnerName, gp.knocked_out_turn AS knockedOutTurn,
                 gp.knocked_out_by_player_id AS knockedOutById, gp.won
          FROM game_players gp

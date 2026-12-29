@@ -131,6 +131,35 @@ export interface Deck {
   partnerCommander: string | null;
   source: DeckSource;
   url: string | null;
+  /** Colors in WUBRG order ("WUG"); "" is colorless; null means not known yet. */
+  colorIdentity: string | null;
+  /** "ok": the commander names are real commanders. "not_found": they aren't. null: not checked yet. */
+  commanderStatus: CommanderStatus;
+}
+
+export type CommanderStatus = "ok" | "not_found" | null;
+
+/** Magic's five colors, in the order they're always written. */
+export const COLORS = ["W", "U", "B", "R", "G"] as const;
+export type Color = (typeof COLORS)[number];
+export const COLOR_NAMES: Record<Color, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" };
+
+/** Combines color identities into one string in WUBRG order. */
+export function combineColors(...identities: (string | readonly string[])[]): string {
+  const all = new Set(identities.flatMap((c) => [...c]));
+  return COLORS.filter((c) => all.has(c)).join("");
+}
+
+/** A commander suggested while typing. */
+export interface CommanderSuggestion {
+  name: string;
+  colorIdentity: string;
+}
+
+export interface CommanderSuggestions {
+  suggestions: CommanderSuggestion[];
+  /** False when the card database couldn't be reached. */
+  available: boolean;
 }
 
 /** One of your own decks, from any pod you're linked to a player in. */
@@ -183,6 +212,8 @@ export interface GameSeat {
   deckName: string;
   commander: string;
   partnerCommander: string | null;
+  /** The deck's colors, as on Deck. */
+  colorIdentity: string | null;
   /** The deck belongs to someone else (a borrowed deck). */
   deckOwnerName: string;
   knockedOutTurn: number | null;

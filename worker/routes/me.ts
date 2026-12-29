@@ -1,4 +1,5 @@
 import type { MeResponse, MyDeck, PodSummary } from "../../shared/types";
+import { checkLater } from "./decks";
 import type { Ctx } from "../context";
 import { json, readJson } from "../http";
 import { validateDisplayName } from "../validate";
@@ -37,6 +38,7 @@ export async function getMyDecks(ctx: Ctx): Promise<Response> {
     .prepare(
       `SELECT d.id, d.owner_id AS ownerId, p.name AS ownerName, d.name, d.commander,
               d.partner_commander AS partnerCommander, d.source, d.url,
+              d.color_identity AS colorIdentity, d.commander_status AS commanderStatus,
               p.pod_id AS podId, pods.name AS podName
        FROM decks d
        JOIN players p ON p.id = d.owner_id AND p.user_id = ?
@@ -46,5 +48,6 @@ export async function getMyDecks(ctx: Ctx): Promise<Response> {
     )
     .bind(ctx.user.id)
     .all<MyDeck>();
+  checkLater(ctx, results);
   return json({ decks: results });
 }

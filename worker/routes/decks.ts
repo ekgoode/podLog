@@ -1,13 +1,21 @@
 import type { Deck, DeckInput } from "../../shared/types";
 import { can } from "../../shared/types";
 import type { PodCtx } from "../context";
+import { checkDeckCommanders, checkUncheckedDecks, type CheckedCommanders } from "../deckColors";
 import { HttpError, constraintKind, json, notFound, readJson } from "../http";
 import { validateDeck } from "../validate";
 
 const SELECT_DECK = `
   SELECT d.id, d.owner_id AS ownerId, p.name AS ownerName, d.name, d.commander,
-         d.partner_commander AS partnerCommander, d.source, d.url
+         d.partner_commander AS partnerCommander, d.source, d.url,
+         d.color_identity AS colorIdentity, d.commander_status AS commanderStatus
   FROM decks d JOIN players p ON p.id = d.owner_id`;
+
+/** Looks up colors for any of these decks that haven't been checked, after responding. */
+export function checkLater(ctx: { db: D1Database; defer: (work: Promise<unknown>) => void }, decks: { id: number; commanderStatus: string | null }[]) {
+  const unchecked = decks.filter((d) => d.commanderStatus === null).map((d) => d.id);
+  if (unchecked.length > 0) ctx.defer(checkUncheckedDecks(ctx.db, unchecked));
+}
 
 async function getDeck(ctx: PodCtx, id: number): Promise<Deck> {
   const deck = await ctx.db
@@ -58,31 +66,37 @@ export async function listDecks(ctx: PodCtx): Promise<Response> {
       .prepare(`${SELECT_DECK} WHERE p.pod_id = ? AND d.owner_id = ? ORDER BY d.name COLLATE NOCASE`)
       .bind(ctx.pod.id, Number(owner))
       .all<Deck>();
+    checkLater(ctx, results);
     return json({ decks: results });
   }
   const { results } = await ctx.db
     .prepare(`${SELECT_DECK} WHERE p.pod_id = ? ORDER BY p.name COLLATE NOCASE, d.name COLLATE NOCASE`)
     .bind(ctx.pod.id)
     .all<Deck>();
+  checkLater(ctx, results);
   return json({ decks: results });
 }
 
 export async function showDeck(ctx: PodCtx, id: number): Promise<Response> {
-  return json({ deck: await getDeck(ctx, id) });
+  const deck = await getDeck(ctx, id);
+  checkLater(ctx, [deck]);
+  return json({ deck });
 }
 
 export async function createDeck(ctx: PodCtx): Promise<Response> {
   const input = validateDeck(await readJson(ctx.request));
   checkCanEdit(ctx, input.ownerId, "add");
   await checkOwner(ctx, input.ownerId);
+  const checked = await checkDeckCommanders(input.commander, input.partnerCommander ?? null);
   let id: number;
   try {
     const row = await ctx.db
       .prepare(
-        `INSERT INTO decks (owner_id, name, commander, partner_commander, source, url)
-         VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO decks (owner_id, name, commander, partner_commander, source, url,
+                            color_identity, commander_status, commander_checked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) RETURNING id`,
       )
-      .bind(input.ownerId, input.name, input.commander, input.partnerCommander ?? null, input.source, input.url ?? null)
+      .bind(input.ownerId, input.name, ...commanderValues(checked), input.source, input.url ?? null, checked.colorIdentity, checked.commanderStatus)
       .first<{ id: number }>();
     id = row!.id;
   } catch (err) {
@@ -98,18 +112,29 @@ export async function updateDeck(ctx: PodCtx, id: number): Promise<Response> {
   // Members can't hand their deck to someone else.
   checkCanEdit(ctx, input.ownerId, "edit");
   await checkOwner(ctx, input.ownerId);
+  // Unchanged commanders that already checked out don't need another lookup.
+  const partner = input.partnerCommander ?? null;
+  const checked: CheckedCommanders =
+    existing.commanderStatus === "ok" && existing.commander === input.commander && existing.partnerCommander === partner
+      ? { commander: existing.commander, partnerCommander: partner, colorIdentity: existing.colorIdentity, commanderStatus: "ok" }
+      : await checkDeckCommanders(input.commander, partner);
   try {
     await ctx.db
       .prepare(
-        `UPDATE decks SET owner_id = ?, name = ?, commander = ?, partner_commander = ?, source = ?, url = ?
+        `UPDATE decks SET owner_id = ?, name = ?, commander = ?, partner_commander = ?, source = ?, url = ?,
+           color_identity = ?, commander_status = ?, commander_checked_at = datetime('now')
          WHERE id = ?`,
       )
-      .bind(input.ownerId, input.name, input.commander, input.partnerCommander ?? null, input.source, input.url ?? null, id)
+      .bind(input.ownerId, input.name, ...commanderValues(checked), input.source, input.url ?? null, checked.colorIdentity, checked.commanderStatus, id)
       .run();
   } catch (err) {
     return explain(ctx, err, input);
   }
   return json({ deck: await getDeck(ctx, id) });
+}
+
+function commanderValues(checked: CheckedCommanders): [string, string | null] {
+  return [checked.commander, checked.partnerCommander];
 }
 
 export async function deleteDeck(ctx: PodCtx, id: number): Promise<Response> {

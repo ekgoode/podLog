@@ -4,6 +4,8 @@ import { createDeck, deleteDeck, listDecks, showDeck, updateDeck } from "./route
 import { createGame, deleteGame, listGames, showGame, updateGame } from "./routes/games";
 import { acceptInvite, createInvite, listInvites, previewInvite, revokeInvite } from "./routes/invites";
 import { getMe, getMyDecks, updateMe } from "./routes/me";
+import { listCommanders } from "./routes/commanders";
+import { configureScryfall } from "./scryfall";
 import { getMembers, removeMember, setMemberRole } from "./routes/members";
 import { claimPod, createPod, renamePod, showPod } from "./routes/pods";
 import { createPlayer, deletePlayer, linkMe, listPlayers, showPlayer, unlink, updatePlayer } from "./routes/players";
@@ -29,6 +31,7 @@ const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
   ["status", { GET: open(getStatus) }],
   ["me", { GET: user(getMe), PUT: user(updateMe) }],
   ["me/decks", { GET: user(getMyDecks) }],
+  ["commanders", { GET: user(listCommanders) }],
   ["pods", { POST: user(createPod) }],
   ["claim", { POST: user(claimPod) }],
   ["invites/:token", { GET: user((c, p) => previewInvite(c, p.token!)) }],
@@ -107,8 +110,9 @@ function allowHeader(handlers: Record<string, Handler>): string {
   return methods.join(", ");
 }
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, execution?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
+  configureScryfall(env as Env & { SCRYFALL_API_URL?: string });
   // "/api/pods/3/players" -> ["pods", "3", "players"]
   const path = url.pathname.replace(/^\/api\/?/, "").replace(/\/$/, "").split("/");
   const method = request.method;
@@ -124,7 +128,11 @@ async function route(request: Request, env: Env): Promise<Response> {
         return res;
       }
       if (handler.auth === "none") return await handler.run(env);
-      const ctx: Ctx = { env, db: env.DB, request, url, user: await signedInUser(request, env) };
+      const defer = (work: Promise<unknown>) => {
+        const logged = work.catch((err) => console.error("background work failed", url.pathname, err));
+        if (execution) execution.waitUntil(logged);
+      };
+      const ctx: Ctx = { env, db: env.DB, request, url, user: await signedInUser(request, env), defer };
       if (handler.auth === "user") return await handler.run(ctx, params);
       return await handler.run(await podAccess(ctx, parseId(params.podId, "Pod")), params);
     }

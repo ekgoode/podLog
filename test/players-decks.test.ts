@@ -139,6 +139,8 @@ describe("decks API", () => {
       partnerCommander: null,
       source: "manual",
       url: null,
+      colorIdentity: "BG",
+      commanderStatus: "ok",
     });
     const player = (await (await api(`/players/${alex.id}`)).json()) as { player: Player };
     expect(player.player.deckCount).toBe(1);

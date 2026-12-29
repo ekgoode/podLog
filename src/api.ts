@@ -12,6 +12,7 @@ import type {
   InvitePreview,
   Member,
   MeResponse,
+  CommanderSuggestions,
   MyDeck,
   Player,
   PlayerInput,
@@ -79,6 +80,8 @@ const pod = (podId: number) => `/pods/${podId}`;
 
 export const api = {
   me: () => request<MeResponse>("/me"),
+  commanders: (q: string, partner: boolean) =>
+    request<CommanderSuggestions>(`/commanders?${new URLSearchParams({ q, ...(partner ? { partner: "1" } : {}) })}`),
   myDecks: () => request<{ decks: MyDeck[] }>("/me/decks").then((r) => r.decks),
   updateMe: (displayName: string) => request<MeResponse>("/me", { method: "PUT", body: { displayName } }),
 

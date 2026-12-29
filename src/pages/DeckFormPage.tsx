@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { LIMITS, detectDeckSource, type DeckInput, type Player } from "../../shared/types";
+import { LIMITS, combineColors, detectDeckSource, type CommanderStatus, type DeckInput, type Player } from "../../shared/types";
 import { ApiRequestError, api, errorMessage } from "../api";
+import { ColorPips, CommanderField, colorsLabel } from "../components/commander";
 import { Field, Loading, Notice, Page } from "../components/ui";
 import { Link, navigate } from "../router";
 import { usePod } from "../session";
@@ -34,6 +35,10 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState<"saving" | "deleting" | null>(null);
   const ownerFieldId = useId();
+  // Colors of commanders picked from the suggestions, by name.
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  // The saved deck's commanders and colors, to show until they're changed.
+  const [saved, setSaved] = useState<{ key: string; colors: string | null; status: CommanderStatus } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +58,7 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
             url: deck.url ?? "",
           });
           setShowPartner(deck.partnerCommander !== null);
+          setSaved({ key: `${deck.commander}|${deck.partnerCommander ?? ""}`, colors: deck.colorIdentity, status: deck.commanderStatus });
         } else if (!presetOwner && ps.length === 1) {
           setForm((f) => ({ ...f, ownerId: String(ps[0]!.id) }));
         }
@@ -67,6 +73,8 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
 
   function set<K extends keyof Form>(key: K, value: Form[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+    // An error about a field goes away once you change it.
+    setError((e) => (e?.field === key ? null : e));
   }
 
   function doneTarget(ownerId: number | null) {
@@ -111,6 +119,16 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
   // A member looking at someone else's deck sees it read-only.
   const readOnly = editing && originalOwner !== null && !pod.permissions.editDecksOf(originalOwner);
   const fieldError = (field: string) => (error?.field === field ? error.message : undefined);
+  const partnerName = showPartner ? form.partnerCommander.trim() : "";
+  const unchanged = saved?.key === `${form.commander.trim()}|${partnerName}`;
+  const pickedMain = picked[form.commander.trim()];
+  const pickedPartner = partnerName ? picked[partnerName] : "";
+  const colors = unchanged
+    ? saved.colors
+    : pickedMain !== undefined && pickedPartner !== undefined
+      ? combineColors(pickedMain, pickedPartner)
+      : null;
+  const pick = (card: { name: string; colorIdentity: string }) => setPicked((p) => ({ ...p, [card.name]: card.colorIdentity }));
   const detected = form.url.trim() ? detectDeckSource(form.url) : null;
   const backOwner = originalOwner ?? (presetOwner ? Number(presetOwner) : null);
   const back = fromMe
@@ -187,26 +205,29 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
             error={fieldError("name")}
           />
 
-          <Field
+          {unchanged && saved.status === "not_found" && (
+            <Notice kind="info">
+              This commander name doesn't match a card. Pick the right one from the suggestions to save the deck.
+            </Notice>
+          )}
+
+          <CommanderField
             label="Commander"
             value={form.commander}
-            onChange={(e) => set("commander", e.target.value)}
-            maxLength={LIMITS.commander}
-            autoComplete="off"
-            autoCapitalize="words"
+            onChange={(v) => set("commander", v)}
+            onPick={pick}
             required
             error={fieldError("commander")}
           />
 
           {showPartner ? (
             <>
-              <Field
-                label="Partner commander"
+              <CommanderField
+                label="Partner or background"
                 value={form.partnerCommander}
-                onChange={(e) => set("partnerCommander", e.target.value)}
-                maxLength={LIMITS.commander}
-                autoComplete="off"
-                autoCapitalize="words"
+                onChange={(v) => set("partnerCommander", v)}
+                onPick={pick}
+                partner
                 error={fieldError("partnerCommander")}
               />
               <button
@@ -226,6 +247,12 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
                 + Add a partner or background
               </button>
             )
+          )}
+
+          {colors !== null && (
+            <p className="deck-colors">
+              Deck colors: <ColorPips colors={colors} /> <span>{colorsLabel(colors)}</span>
+            </p>
           )}
 
           <Field

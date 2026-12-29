@@ -6,7 +6,7 @@ import { Empty, Field, Loading, Notice, Page, RowLink } from "../components/ui";
 import { Link } from "../router";
 import { podPath, useSession } from "../session";
 import { useLoad } from "../useLoad";
-import { commanderLine } from "./deckText";
+import { DeckTitle, commanderLine } from "./deckText";
 
 /** Your own things: name, email, your decks, sign out. */
 export function MePage({ environment }: { environment: Environment | null }) {
@@ -151,7 +151,7 @@ function MyDecks({ decks }: { decks: MyDeck[] }) {
             {mine.length > 0 ? (
               <ul className="list">
                 {mine.map((d) => (
-                  <RowLink key={d.id} to={podPath(pod.id, `/decks/${d.id}?from=me`)} title={d.name} detail={commanderLine(d)} />
+                  <RowLink key={d.id} to={podPath(pod.id, `/decks/${d.id}?from=me`)} title={<DeckTitle deck={d} />} detail={commanderLine(d)} />
                 ))}
               </ul>
             ) : (
