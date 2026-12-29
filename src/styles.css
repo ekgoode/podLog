@@ -281,7 +281,8 @@ form {
   font-weight: 600;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-height: var(--tap);
   padding: 0 14px;
@@ -301,8 +302,13 @@ form {
   background-repeat: no-repeat;
   padding-right: 40px;
 }
+.field textarea {
+  padding: 12px 14px;
+  resize: vertical;
+}
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: none;
   border-color: var(--accent);
 }
@@ -622,4 +628,125 @@ button.row-button {
 }
 .row-static .text-button {
   padding: 0 8px;
+}
+
+/* ---------- Games ---------- */
+
+.seat-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.seat {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+.seat-out {
+  opacity: 0.7;
+}
+.seat-winner {
+  border: 2px solid var(--good);
+}
+.seat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.seat-no {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--border);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.seat-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.seat-tools {
+  display: flex;
+  gap: 4px;
+}
+.icon-button {
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.icon-button:disabled {
+  opacity: 0.3;
+}
+.seat .field {
+  margin: 0;
+}
+.seat-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.seat-actions button {
+  min-height: 48px;
+}
+.result-line {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--border);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.pill-live {
+  background: var(--warn);
+  color: #fff;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.row-title .pill { margin-left: 8px; vertical-align: 2px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

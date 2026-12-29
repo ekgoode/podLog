@@ -3,8 +3,12 @@ import {
   LIMITS,
   detectDeckSource,
   type AssignableRole,
+  MAX_SEATS,
+  MIN_SEATS,
   type DeckInput,
   type DeckSource,
+  type GameInput,
+  type SeatInput,
   type InviteInput,
   type PlayerInput,
 } from "../shared/types";
@@ -104,4 +108,101 @@ export function validateDeck(body: Record<string, unknown>): DeckInput & { sourc
 
 function label(source: Exclude<DeckSource, "manual">): string {
   return source === "archidekt" ? "Archidekt" : "Moxfield";
+}
+
+const MAX_TURNS = 999;
+
+function positiveId(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function optionalTurn(value: unknown, field: string, label: string): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_TURNS) {
+    throw new HttpError(400, `${label} must be a whole number from 1 to ${MAX_TURNS}`, field);
+  }
+  return value;
+}
+
+/** A real calendar date, YYYY-MM-DD, not in the future (with a day's grace for time zones). */
+function playedOn(value: unknown): string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new HttpError(400, "Choose the date the game was played", "playedOn");
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    throw new HttpError(400, "That isn't a real date", "playedOn");
+  }
+  if (date.getTime() > Date.now() + 36 * 60 * 60 * 1000) {
+    throw new HttpError(400, "The game can't be in the future", "playedOn");
+  }
+  if (value < "1993-01-01") throw new HttpError(400, "That's before Magic existed", "playedOn");
+  return value;
+}
+
+/**
+ * Checks a whole game for internal consistency. Whether the players and decks
+ * are in the pod is checked by the route, against the database.
+ */
+export function validateGame(body: Record<string, unknown>): Required<GameInput> & { seats: Required<SeatInput>[] } {
+  const date = playedOn(body.playedOn);
+  const turns = optionalTurn(body.turns, "turns", "Turns");
+
+  if (!Array.isArray(body.seats) || body.seats.length < MIN_SEATS) {
+    throw new HttpError(400, `A game needs at least ${MIN_SEATS} players`, "seats");
+  }
+  if (body.seats.length > MAX_SEATS) throw new HttpError(400, `A game can have at most ${MAX_SEATS} players`, "seats");
+
+  const seats: Required<SeatInput>[] = body.seats.map((raw: unknown, i) => {
+    const seat = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+    const playerId = positiveId(seat.playerId);
+    if (!playerId) throw new HttpError(400, `Choose a player for seat ${i + 1}`, "seats");
+    const deckId = positiveId(seat.deckId);
+    if (!deckId) throw new HttpError(400, `Choose a deck for seat ${i + 1}`, "seats");
+    const knockedOutTurn = optionalTurn(seat.knockedOutTurn, "seats", "Knock-out turn");
+    const by = seat.knockedOutById;
+    const knockedOutById = by === undefined || by === null ? null : positiveId(by);
+    if (by !== undefined && by !== null && !knockedOutById) throw new HttpError(400, "Choose who knocked them out", "seats");
+    return { playerId, deckId, knockedOutTurn, knockedOutById };
+  });
+
+  const ids = seats.map((s) => s.playerId);
+  if (new Set(ids).size !== ids.length) throw new HttpError(400, "Each player can only sit once", "seats");
+  for (const s of seats) {
+    if (s.knockedOutById !== null) {
+      if (s.knockedOutTurn === null) throw new HttpError(400, "Add the turn they were knocked out", "seats");
+      if (s.knockedOutById === s.playerId) throw new HttpError(400, "Players can't knock themselves out. Leave who blank instead.", "seats");
+      if (!ids.includes(s.knockedOutById)) throw new HttpError(400, "Whoever knocked them out has to be in the game", "seats");
+    }
+    if (turns !== null && s.knockedOutTurn !== null && s.knockedOutTurn > turns) {
+      throw new HttpError(400, `A knock-out on turn ${s.knockedOutTurn} can't be after the game's last turn`, "turns");
+    }
+  }
+
+  const rawResult = body.result ?? null;
+  if (rawResult !== null && rawResult !== "win" && rawResult !== "draw") {
+    throw new HttpError(400, "The result must be a win or a draw", "result");
+  }
+  const result = rawResult as GameInput["result"] & {};
+
+  let winnerId: number | null = null;
+  let winType: string | null = null;
+  if (result === "win") {
+    winnerId = positiveId(body.winnerId);
+    if (!winnerId || !ids.includes(winnerId)) throw new HttpError(400, "Choose who won", "winnerId");
+    if (seats.find((s) => s.playerId === winnerId)!.knockedOutTurn !== null) {
+      throw new HttpError(400, "The winner can't have been knocked out", "winnerId");
+    }
+    winType = optionalText(body, "winType", "Win type", LIMITS.winType);
+  }
+
+  let notes: string | null = null;
+  if (typeof body.notes === "string" && body.notes.trim() !== "") {
+    notes = body.notes.trim().replace(/\r\n?/g, "\n");
+    if (notes.length > LIMITS.notes) throw new HttpError(400, `Notes must be ${LIMITS.notes} characters or fewer`, "notes");
+  } else if (body.notes !== undefined && body.notes !== null && typeof body.notes !== "string") {
+    throw new HttpError(400, "Notes must be text", "notes");
+  }
+
+  return { playedOn: date, seats, result, winnerId, winType, turns, notes };
 }

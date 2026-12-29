@@ -1,6 +1,7 @@
 import { podAccess, signedInUser, type Ctx, type PodCtx } from "./context";
 import { HttpError, json, parseId } from "./http";
 import { createDeck, deleteDeck, listDecks, showDeck, updateDeck } from "./routes/decks";
+import { createGame, deleteGame, listGames, showGame, updateGame } from "./routes/games";
 import { acceptInvite, createInvite, listInvites, previewInvite, revokeInvite } from "./routes/invites";
 import { getMe, updateMe } from "./routes/me";
 import { getMembers, removeMember, setMemberRole } from "./routes/members";
@@ -65,6 +66,15 @@ const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
       GET: pod((c, p) => showDeck(c, id(p, "deckId", "Deck"))),
       PUT: pod((c, p) => updateDeck(c, id(p, "deckId", "Deck"))),
       DELETE: pod((c, p) => deleteDeck(c, id(p, "deckId", "Deck"))),
+    },
+  ],
+  ["pods/:podId/games", { GET: pod(listGames), POST: pod(createGame) }],
+  [
+    "pods/:podId/games/:gameId",
+    {
+      GET: pod((c, p) => showGame(c, id(p, "gameId", "Game"))),
+      PUT: pod((c, p) => updateGame(c, id(p, "gameId", "Game"))),
+      DELETE: pod((c, p) => deleteGame(c, id(p, "gameId", "Game"))),
     },
   ],
 ];

@@ -34,7 +34,7 @@ API and a D1 database (binding `DB`).
   - `worker/auth.ts`: verifies the Cloudflare Access JWT. `worker/context.ts`:
     finds or creates the user, loads pod membership, `requireRole`.
   - `worker/routes/`: one file per resource (`status`, `me`, `pods`, `members`,
-    `invites`, `players`, `decks`).
+    `invites`, `players`, `decks`, `games`).
   - `worker/validate.ts`: request validation. `worker/http.ts`: JSON responses,
     `HttpError` (thrown by handlers, becomes `{ error, field? }`), constraint-error helpers.
 - `shared/`: types and helpers used by both the Worker and the app (`types.ts`, `status.ts`).
@@ -65,7 +65,7 @@ API and a D1 database (binding `DB`).
 - A `users` row is created on first sign-in (one per email). Pods have exactly one
   owner, plus editors and members (`shared/types.ts`: `can`, `ROLE_DESCRIPTIONS`):
   - owner: rename pod, invite links, roles, remove members, plus editor powers.
-  - editor: add/rename/delete any player, any deck (and games, later).
+  - editor: add/rename/delete any player, any deck; log, track, edit and delete games.
   - member: sees everything; adds or links themselves; manages their own player's decks.
 - Pods you aren't in answer 404, not 403. Every player/deck query filters by the
   pod; database triggers also stop players, decks and games from mixing across pods.
@@ -90,6 +90,13 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 - `GET|POST /api/pods/:podId/decks` (`?ownerId=` to filter), `GET|PUT|DELETE .../decks/:id`.
   Leave `source` out and the server works it out from `url` (Moxfield, Archidekt
   or manual).
+- `GET|POST /api/pods/:podId/games`, `GET|PUT|DELETE .../games/:id`. A game is
+  saved whole (`GameInput`: date, seats in turn order with player, deck and
+  knock-out, result, winner, win type, turns, notes). PUT replaces everything in
+  one batch; `gameToInput` in `shared/types.ts` turns a `Game` back into input, so
+  the app makes small changes (a knock-out, the result) by editing that and saving.
+  No result means the game is still in progress. Decks can be borrowed (any deck
+  in the pod).
 - Players and decks that have been in a game can't be deleted (409).
 
 ## Commands
@@ -143,4 +150,7 @@ Access settings.
 - `pod_members` has triggers that stop the owner being removed or demoted, and the
   test reset deletes `pods` (cascading to members, invites and claim codes) before
   `users`.
+- Saving a game first sets it back to in progress, because the triggers that
+  protect finished games would block replacing its seats. A new game's seats refer
+  to it with `(SELECT MAX(id) FROM games)`, which is safe inside the batch's transaction.
 - Tests sign in by sending `x-podlog-dev-user` (vitest sets ENVIRONMENT=development).

@@ -86,7 +86,7 @@ export function AccountPage({ environment }: { environment: Environment | null }
                   className="row-link row-button"
                   onClick={() => {
                     choosePod(p.id);
-                    navigate("/players");
+                    navigate("/games");
                   }}
                 >
                   <span className="row-text">

@@ -20,7 +20,7 @@ export function InvitePage({ token }: { token: string }) {
       const me = await refresh();
       choosePod(podId);
       const pod = me.pods.find((p) => p.id === podId);
-      navigate(pod?.playerId ? "/players" : "/pod/me", { replace: true });
+      navigate(pod?.playerId ? "/games" : "/pod/me", { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setJoining(false);
