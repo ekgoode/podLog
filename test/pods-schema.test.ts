@@ -119,8 +119,44 @@ describe("keeping pods apart", () => {
     const sam = await addPlayer("Sam", a);
     const bea = await addPlayer("Bea", b);
     const deck = await addDeck(alex);
-    await db().prepare("UPDATE decks SET owner_id = ? WHERE id = ?").bind(sam, deck).run();
-    await expect(db().prepare("UPDATE decks SET owner_id = ? WHERE id = ?").bind(bea, deck).run()).rejects.toThrow(/same pod/);
+    await db().prepare("UPDATE decks SET owner_player_id = ? WHERE id = ?").bind(sam, deck).run();
+    await expect(db().prepare("UPDATE decks SET owner_player_id = ? WHERE id = ?").bind(bea, deck).run()).rejects.toThrow(/same pod/);
+  });
+
+  it("gives every deck exactly one owner: an account or a player without one", async () => {
+    const pod = await addPod("A");
+    const user = await addUser("alex@example.com");
+    const player = await addPlayer("Sam", pod);
+    const both = "INSERT INTO decks (owner_user_id, owner_player_id, name, commander) VALUES (?, ?, 'D', 'C')";
+    await expect(db().prepare(both).bind(user, player).run()).rejects.toThrow(/CHECK/);
+    await expect(db().prepare(both).bind(null, null).run()).rejects.toThrow(/CHECK/);
+
+    // A linked player's decks belong to the account.
+    await addMember(pod, user, "member");
+    await db().prepare("UPDATE players SET user_id = ? WHERE id = ?").bind(user, player).run();
+    await expect(db().prepare(both).bind(null, player).run()).rejects.toThrow(/has an account/);
+  });
+
+  it("doesn't let account decks change hands", async () => {
+    const pod = await addPod("A");
+    const alex = await addUser("alex@example.com");
+    const bea = await addUser("bea@example.com");
+    const sam = await addPlayer("Sam", pod);
+    const deck = (await db().prepare("INSERT INTO decks (owner_user_id, name, commander) VALUES (?, 'D', 'C') RETURNING id").bind(alex).first<{ id: number }>())!.id;
+    const move = "UPDATE decks SET owner_user_id = ?, owner_player_id = ? WHERE id = ?";
+    await expect(db().prepare(move).bind(bea, null, deck).run()).rejects.toThrow(/same pod/);
+    await expect(db().prepare(move).bind(null, sam, deck).run()).rejects.toThrow(/same pod/);
+    const podDeck = await addDeck(sam);
+    await expect(db().prepare(move).bind(alex, null, podDeck).run()).rejects.toThrow(/same pod/);
+  });
+
+  it("lets account decks be played in any pod (the Worker checks membership)", async () => {
+    const a = await addPod("A");
+    const user = await addUser("alex@example.com");
+    const alex = await addPlayer("Alex", a);
+    const deck = (await db().prepare("INSERT INTO decks (owner_user_id, name, commander) VALUES (?, 'D', 'C') RETURNING id").bind(user).first<{ id: number }>())!.id;
+    const game = await addGame("2026-12-20", a);
+    await seat(game, alex, deck, 1);
   });
 
   it("keeps games in their pod", async () => {

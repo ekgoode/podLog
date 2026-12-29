@@ -6,6 +6,7 @@ import { Link, navigate } from "../router";
 import { usePod } from "../session";
 import { useLoad } from "../useLoad";
 import { formatDate, gameDetail, resultTitle, winnerName } from "./gameText";
+import { ColorPips } from "../components/commander";
 import { commanderLine } from "./deckText";
 
 /** One game: who's still in, who knocked out whom, and the result. */
@@ -160,7 +161,7 @@ function SeatCard({
   }, [open, defaultTurn]);
   const out = seat.knockedOutTurn !== null;
   const killer = game.seats.find((s) => s.playerId === seat.knockedOutById)?.playerName;
-  const borrowed = seat.deckOwnerName !== seat.playerName;
+  const borrowed = seat.deckBorrowed;
 
   return (
     <li className={`seat${out ? " seat-out" : ""}${seat.won ? " seat-winner" : ""}`}>
@@ -175,7 +176,7 @@ function SeatCard({
           </span>
           <span className="row-detail">
             {seat.deckName}
-            {borrowed ? ` (${seat.deckOwnerName}'s)` : ""} · {commanderLine(seat)}
+            {borrowed ? ` (${seat.deckOwnerName}'s)` : ""} <ColorPips colors={seat.colorIdentity} /> · {commanderLine(seat)}
           </span>
           {out && (
             <span className="row-detail">

@@ -82,7 +82,7 @@ const PodContext = createContext<PodView | null>(null);
 export function PodProvider({ pod, children }: { pod: PodSummary; children: ReactNode }) {
   useEffect(() => localStorage.setItem(LAST_POD_KEY, String(pod.id)), [pod.id]);
   const view = useMemo<PodView>(
-    () => ({ ...pod, permissions: permissionsFor(pod.role, pod.playerId), path: (sub) => `/pods/${pod.id}${sub}` }),
+    () => ({ ...pod, permissions: permissionsFor(pod.role), path: (sub) => `/pods/${pod.id}${sub}` }),
     [pod],
   );
   return <PodContext.Provider value={view}>{children}</PodContext.Provider>;
@@ -101,19 +101,16 @@ export const podPath = (podId: number, sub = "") => `/pods/${podId}${sub}`;
 export interface Permissions {
   managePod: boolean;
   editRoster: boolean;
-  /** Can add, edit or delete decks owned by this player. */
-  editDecksOf: (ownerId: number) => boolean;
-  /** Can add decks at all (editors, or members linked to a player). */
-  addDecks: boolean;
+  /** Can add, edit and delete decks for players without an account. */
+  editPodDecks: boolean;
   editGames: boolean;
 }
 
-export function permissionsFor(role: Role, playerId: number | null): Permissions {
+export function permissionsFor(role: Role): Permissions {
   return {
     managePod: can.managePod(role),
     editRoster: can.editRoster(role),
-    editDecksOf: (ownerId) => can.editAllDecks(role) || ownerId === playerId,
-    addDecks: can.editAllDecks(role) || playerId !== null,
+    editPodDecks: can.editPodDecks(role),
     editGames: can.editGames(role),
   };
 }

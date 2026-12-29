@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Environment } from "../shared/status";
 import { BottomNav, Loading, Notice, Page } from "./components/ui";
 import { ClaimPage } from "./pages/ClaimPage";
-import { DeckFormPage } from "./pages/DeckFormPage";
+import { MyDeckFormPage, PodDeckPage } from "./pages/DeckFormPage";
 import { FinishGamePage } from "./pages/FinishGamePage";
 import { GamePage } from "./pages/GamePage";
 import { GameSetupPage } from "./pages/GameSetupPage";
@@ -59,6 +59,8 @@ function topScreen(path: string, environment: Environment | null): ReactNode | u
   if (path === "/claim") return <ClaimPage />;
   if ((m = match("/invite/:token", path))) return <InvitePage key={m.token} token={m.token!} />;
   if (path === "/me") return <MePage environment={environment} />;
+  if (path === "/me/decks/new") return <MyDeckFormPage key="new" />;
+  if ((m = match("/me/decks/:id", path))) return <MyDeckFormPage key={m.id} id={Number(m.id)} />;
   if (path === "/status") return <StatusPage />;
   // Addresses from before pods had their own section, e.g. saved bookmarks.
   if (path === "/account" || path === "/decks") return <Redirect to="/me" />;
@@ -86,8 +88,8 @@ function podScreen(sub: string, query: URLSearchParams): ReactNode {
   if (sub === "/players/new") return <PlayerFormPage />;
   if ((m = match("/players/:id", sub))) return <PlayerPage key={m.id} id={Number(m.id)} />;
   if ((m = match("/players/:id/edit", sub))) return <PlayerFormPage key={m.id} id={Number(m.id)} />;
-  if (sub === "/decks/new") return <DeckFormPage key={`new-${query.get("owner") ?? ""}`} query={query} />;
-  if ((m = match("/decks/:id", sub))) return <DeckFormPage key={m.id} id={Number(m.id)} query={query} />;
+  if (sub === "/decks/new") return <PodDeckPage key={`new-${query.get("owner") ?? ""}`} query={query} />;
+  if ((m = match("/decks/:id", sub))) return <PodDeckPage key={m.id} id={Number(m.id)} query={query} />;
   if (sub === "/members") return <MembersPage />;
   if ((m = match("/members/:userId", sub))) return <MemberPage key={m.userId} userId={Number(m.userId)} />;
   if (sub === "/invite") return <NewInvitePage />;

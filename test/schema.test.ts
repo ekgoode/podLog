@@ -17,7 +17,9 @@ describe("migrations", () => {
   });
 
   it("enforce foreign keys", async () => {
-    await expect(addDeck(9999)).rejects.toThrow(/FOREIGN KEY/);
+    await expect(
+      env.DB.prepare("INSERT INTO decks (owner_player_id, name, commander) VALUES (9999, 'D', 'C')").run(),
+    ).rejects.toThrow(/FOREIGN KEY/);
   });
 });
 
@@ -37,11 +39,11 @@ describe("decks", () => {
     const owner = await addPlayer("Sam");
     await db()
       .prepare(
-        "INSERT INTO decks (owner_id, name, commander, partner_commander, source, url) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO decks (owner_player_id, name, commander, partner_commander, source, url) VALUES (?, ?, ?, ?, ?, ?)",
       )
       .bind(owner, "Partners", "Thrasios, Triton Hero", "Tymna the Weaver", "moxfield", "https://moxfield.com/decks/abc")
       .run();
-    const deck = await db().prepare("SELECT * FROM decks WHERE owner_id = ?").bind(owner).first();
+    const deck = await db().prepare("SELECT * FROM decks WHERE owner_player_id = ?").bind(owner).first();
     expect(deck).toMatchObject({ partner_commander: "Tymna the Weaver", source: "moxfield" });
   });
 
@@ -57,14 +59,14 @@ describe("decks", () => {
   it("only accept archidekt, moxfield or manual as the source", async () => {
     const owner = await addPlayer("Sam");
     await expect(
-      db().prepare("INSERT INTO decks (owner_id, name, commander, source, url) VALUES (?, 'D', 'C', 'tappedout', 'https://x.test')").bind(owner).run(),
+      db().prepare("INSERT INTO decks (owner_player_id, name, commander, source, url) VALUES (?, 'D', 'C', 'tappedout', 'https://x.test')").bind(owner).run(),
     ).rejects.toThrow(/CHECK/);
   });
 
   it("need a URL when imported", async () => {
     const owner = await addPlayer("Sam");
     await expect(
-      db().prepare("INSERT INTO decks (owner_id, name, commander, source) VALUES (?, 'D', 'C', 'archidekt')").bind(owner).run(),
+      db().prepare("INSERT INTO decks (owner_player_id, name, commander, source) VALUES (?, 'D', 'C', 'archidekt')").bind(owner).run(),
     ).rejects.toThrow(/CHECK/);
   });
 

@@ -12,7 +12,8 @@ import type {
   InvitePreview,
   Member,
   MeResponse,
-  MyDeck,
+  CommanderSuggestions,
+  PodDeckInput,
   Player,
   PlayerInput,
   PodSummary,
@@ -79,7 +80,14 @@ const pod = (podId: number) => `/pods/${podId}`;
 
 export const api = {
   me: () => request<MeResponse>("/me"),
-  myDecks: () => request<{ decks: MyDeck[] }>("/me/decks").then((r) => r.decks),
+  commanders: (q: string, partner: boolean) =>
+    request<CommanderSuggestions>(`/commanders?${new URLSearchParams({ q, ...(partner ? { partner: "1" } : {}) })}`),
+  myDecks: () => request<{ decks: Deck[] }>("/me/decks").then((r) => r.decks),
+  myDeck: (id: number) => request<{ deck: Deck }>(`/me/decks/${id}`).then((r) => r.deck),
+  createMyDeck: (input: DeckInput) => request<{ deck: Deck }>("/me/decks", { method: "POST", body: input }).then((r) => r.deck),
+  updateMyDeck: (id: number, input: DeckInput) =>
+    request<{ deck: Deck }>(`/me/decks/${id}`, { method: "PUT", body: input }).then((r) => r.deck),
+  deleteMyDeck: (id: number) => request<void>(`/me/decks/${id}`, { method: "DELETE" }),
   updateMe: (displayName: string) => request<MeResponse>("/me", { method: "PUT", body: { displayName } }),
 
   createPod: (name: string) =>
@@ -125,12 +133,13 @@ export const api = {
     request<{ game: Game }>(`${pod(podId)}/games/${id}`, { method: "PUT", body: input }).then((r) => r.game),
   deleteGame: (podId: number, id: number) => request<void>(`${pod(podId)}/games/${id}`, { method: "DELETE" }),
 
-  decks: (podId: number, ownerId?: number) =>
-    request<{ decks: Deck[] }>(`${pod(podId)}/decks${ownerId === undefined ? "" : `?ownerId=${ownerId}`}`).then((r) => r.decks),
+  /** Decks playable in a pod: its members' own decks, and decks of players without an account. */
+  decks: (podId: number, playerId?: number) =>
+    request<{ decks: Deck[] }>(`${pod(podId)}/decks${playerId === undefined ? "" : `?playerId=${playerId}`}`).then((r) => r.decks),
   deck: (podId: number, id: number) => request<{ deck: Deck }>(`${pod(podId)}/decks/${id}`).then((r) => r.deck),
-  createDeck: (podId: number, input: DeckInput) =>
+  createDeck: (podId: number, input: PodDeckInput) =>
     request<{ deck: Deck }>(`${pod(podId)}/decks`, { method: "POST", body: input }).then((r) => r.deck),
-  updateDeck: (podId: number, id: number, input: DeckInput) =>
+  updateDeck: (podId: number, id: number, input: PodDeckInput) =>
     request<{ deck: Deck }>(`${pod(podId)}/decks/${id}`, { method: "PUT", body: input }).then((r) => r.deck),
   deleteDeck: (podId: number, id: number) => request<void>(`${pod(podId)}/decks/${id}`, { method: "DELETE" }),
 };

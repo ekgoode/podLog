@@ -32,8 +32,11 @@ beforeEach(async () => {
   const make = async (name: string) =>
     (await body<{ player: Player }>(await alex(`/pods/${pod.id}/players`, { method: "POST", json: { name } }), 201)).player;
   p = { alex: players[0]!, bea: await make("Bea"), sam: await make("Sam") };
+  // Alex has an account, so his deck is his own; Bea and Sam have none, so theirs are the pod's.
   const deck = async (owner: Player, name: string) =>
-    (await body<{ deck: Deck }>(await alex(`/pods/${pod.id}/decks`, { method: "POST", json: { ownerId: owner.id, name, commander: `${name} commander` } }), 201)).deck;
+    owner.userId !== null
+      ? (await body<{ deck: Deck }>(await alex("/me/decks", { method: "POST", json: { name, commander: `${name} commander` } }), 201)).deck
+      : (await body<{ deck: Deck }>(await alex(`/pods/${pod.id}/decks`, { method: "POST", json: { playerId: owner.id, name, commander: `${name} commander` } }), 201)).deck;
   d = { alex: await deck(p.alex, "Elves"), bea: await deck(p.bea, "Zombies"), sam: await deck(p.sam, "Dragons") };
 });
 

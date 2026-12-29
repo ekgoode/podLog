@@ -6,6 +6,7 @@ import {
   MAX_SEATS,
   MIN_SEATS,
   type DeckInput,
+  type PodDeckInput,
   type DeckSource,
   type GameInput,
   type SeatInput,
@@ -62,12 +63,16 @@ export function validateInvite(body: Record<string, unknown>): InviteInput {
   return { role, days, maxUses };
 }
 
-export function validateDeck(body: Record<string, unknown>): DeckInput & { source: DeckSource } {
-  const ownerId = body.ownerId;
-  if (typeof ownerId !== "number" || !Number.isSafeInteger(ownerId) || ownerId <= 0) {
-    throw new HttpError(400, "Choose who owns this deck", "ownerId");
+/** A deck for a player with no account, added in their pod. */
+export function validatePodDeck(body: Record<string, unknown>): PodDeckInput & { source: DeckSource } {
+  const playerId = body.playerId;
+  if (typeof playerId !== "number" || !Number.isSafeInteger(playerId) || playerId <= 0) {
+    throw new HttpError(400, "Choose whose deck this is", "playerId");
   }
+  return { ...validateDeck(body), playerId };
+}
 
+export function validateDeck(body: Record<string, unknown>): DeckInput & { source: DeckSource } {
   const name = text(body, "name", "Deck name", LIMITS.deckName);
   const commander = text(body, "commander", "Commander", LIMITS.commander);
   const partnerCommander = optionalText(body, "partnerCommander", "Partner commander", LIMITS.commander);
@@ -103,7 +108,7 @@ export function validateDeck(body: Record<string, unknown>): DeckInput & { sourc
     }
   }
 
-  return { ownerId, name, commander, partnerCommander, source, url };
+  return { name, commander, partnerCommander, source, url };
 }
 
 function label(source: Exclude<DeckSource, "manual">): string {

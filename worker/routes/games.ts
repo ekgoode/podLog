@@ -1,6 +1,7 @@
 import type { Game, GameSeat, GameSummary } from "../../shared/types";
 import { requireRole, type PodCtx } from "../context";
 import { HttpError, constraintKind, json, notFound, readJson } from "../http";
+import { POD_DECKS } from "../deckSql";
 import { validateGame } from "../validate";
 
 type ValidGame = ReturnType<typeof validateGame>;
@@ -35,13 +36,19 @@ async function getGame(ctx: PodCtx, id: number): Promise<Game> {
       .prepare(
         `SELECT gp.seat, gp.player_id AS playerId, p.name AS playerName,
                 gp.deck_id AS deckId, d.name AS deckName, d.commander, d.partner_commander AS partnerCommander,
-                o.name AS deckOwnerName, gp.knocked_out_turn AS knockedOutTurn,
+                d.color_identity AS colorIdentity,
+                COALESCE(op.name, lp.name, u.display_name) AS deckOwnerName,
+                NOT (d.owner_player_id IS gp.player_id OR (d.owner_user_id IS NOT NULL AND d.owner_user_id IS p.user_id))
+                  AS deckBorrowed,
+                gp.knocked_out_turn AS knockedOutTurn,
                 gp.knocked_out_by_player_id AS knockedOutById, gp.won
          FROM game_players gp
          JOIN games g ON g.id = gp.game_id AND g.pod_id = ?
          JOIN players p ON p.id = gp.player_id
          JOIN decks d ON d.id = gp.deck_id
-         JOIN players o ON o.id = d.owner_id
+         LEFT JOIN players op ON op.id = d.owner_player_id
+         LEFT JOIN users u ON u.id = d.owner_user_id
+         LEFT JOIN players lp ON lp.user_id = d.owner_user_id AND lp.pod_id = g.pod_id
          WHERE gp.game_id = ?
          ORDER BY gp.seat`,
       )
@@ -49,27 +56,34 @@ async function getGame(ctx: PodCtx, id: number): Promise<Game> {
   ]);
   const game = gameRows?.results[0] as Omit<Game, "seats"> | undefined;
   if (!game) throw notFound("Game");
-  const seats = (seatRows?.results ?? []) as (Omit<GameSeat, "won"> & { won: number })[];
-  return { ...game, seats: seats.map((s) => ({ ...s, won: s.won === 1 })) };
+  const seats = (seatRows?.results ?? []) as (Omit<GameSeat, "won" | "deckBorrowed"> & { won: number; deckBorrowed: number })[];
+  return { ...game, seats: seats.map((s) => ({ ...s, won: s.won === 1, deckBorrowed: s.deckBorrowed === 1 })) };
 }
 
 export async function showGame(ctx: PodCtx, id: number): Promise<Response> {
   return json({ game: await getGame(ctx, id) });
 }
 
-/** Every player and deck in the game must belong to this pod. */
-async function checkInPod(ctx: PodCtx, input: ValidGame) {
+/**
+ * Every player must be in this pod, and every deck one this pod can use: a
+ * member's own deck or a pod deck. Decks already in the game stay allowed even
+ * if their owner has since left the pod.
+ */
+async function checkInPod(ctx: PodCtx, input: ValidGame, gameId?: number) {
   const playerIds = input.seats.map((s) => s.playerId);
   const deckIds = [...new Set(input.seats.map((s) => s.deckId))];
   const marks = (n: number) => Array(n).fill("?").join(", ");
   const [players, decks] = await ctx.db.batch<{ id: number }>([
     ctx.db.prepare(`SELECT id FROM players WHERE pod_id = ? AND id IN (${marks(playerIds.length)})`).bind(ctx.pod.id, ...playerIds),
     ctx.db
-      .prepare(`SELECT d.id FROM decks d JOIN players p ON p.id = d.owner_id WHERE p.pod_id = ? AND d.id IN (${marks(deckIds.length)})`)
-      .bind(ctx.pod.id, ...deckIds),
+      .prepare(
+        `SELECT id FROM (${POD_DECKS}) WHERE id IN (SELECT value FROM json_each(?2))
+         UNION SELECT deck_id FROM game_players WHERE game_id = ?3 AND deck_id IN (SELECT value FROM json_each(?2))`,
+      )
+      .bind(ctx.pod.id, JSON.stringify(deckIds), gameId ?? 0),
   ]);
   if (players!.results.length !== playerIds.length) throw new HttpError(400, "One of those players isn't in this pod", "seats");
-  if (decks!.results.length !== deckIds.length) throw new HttpError(400, "One of those decks isn't in this pod", "seats");
+  if (decks!.results.length !== deckIds.length) throw new HttpError(400, "One of those decks can't be played in this pod", "seats");
 }
 
 function seatInserts(ctx: PodCtx, gameId: number | "latest", input: ValidGame): D1PreparedStatement[] {
@@ -126,7 +140,7 @@ export async function updateGame(ctx: PodCtx, id: number): Promise<Response> {
   requireRole(ctx, "editor", "edit games");
   const input = validateGame(await readJson(ctx.request));
   await getGame(ctx, id);
-  await checkInPod(ctx, input);
+  await checkInPod(ctx, input, id);
   try {
     await ctx.db.batch([
       // Reopen it first: the triggers protecting finished games would block

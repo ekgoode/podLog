@@ -9,6 +9,8 @@ export interface Ctx {
   request: Request;
   url: URL;
   user: User;
+  /** Runs work after the response is sent (ExecutionContext.waitUntil). */
+  defer: (work: Promise<unknown>) => void;
 }
 
 /** A request about one pod the user belongs to. */
