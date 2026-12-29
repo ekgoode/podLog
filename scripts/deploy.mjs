@@ -116,12 +116,12 @@ function checkTarget(targetName) {
   return config;
 }
 
-function wrangler(args, { capture = false } = {}) {
+function wrangler(args, { capture = false, env = {} } = {}) {
   console.log(`\n$ wrangler ${args.join(" ")}`);
   const result = spawnSync("npx", ["--no-install", "wrangler", ...args], {
     stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
     encoding: "utf8",
-    env: { ...process.env, CI: "true", WRANGLER_HIDE_BANNER: "true" },
+    env: { ...process.env, CI: "true", WRANGLER_HIDE_BANNER: "true", ...env },
   });
   if (capture && result.stdout) process.stdout.write(result.stdout);
   if (result.error) fail(`could not run wrangler: ${result.error.message}`);
@@ -148,7 +148,9 @@ function main() {
   if (targetName === "production") {
     wrangler(["deploy", envFlag]);
   } else {
-    wrangler(["versions", "upload", envFlag]);
+    // Ask Wrangler to name the preview after the branch (from WORKERS_CI_BRANCH),
+    // so each branch keeps the same preview link across pushes.
+    wrangler(["versions", "upload", envFlag], { env: { WRANGLER_CI_GENERATE_PREVIEW_ALIAS: "true" } });
   }
 }
 

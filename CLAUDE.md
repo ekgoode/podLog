@@ -53,7 +53,9 @@ Workers Builds runs `npm run build`, then:
   then `wrangler deploy`.
 - other branches: `npm run deploy:preview`. Applies migrations to `podlog-preview`,
   then `wrangler versions upload --env preview`, which makes a preview version and
-  URL without changing what production serves.
+  URL without changing what production serves. Each branch gets a stable alias
+  link (`<branch>-podlog.<subdomain>.workers.dev`). Links only appear when Preview
+  URLs are turned on for the Worker in the dashboard (Settings → Domains & Routes).
 
 Branch previews must never read or write production. That relies on:
 
