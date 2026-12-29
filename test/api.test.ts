@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { StatusResponse } from "../shared/status";
-import { addGame, addPod, seat } from "./helpers";
+import { addGame, addRoster, seat } from "./helpers";
 
 function get(path: string, init?: RequestInit) {
   return exports.default.fetch(new Request(`https://podlog.test${path}`, init));
@@ -18,20 +18,21 @@ describe("GET /api/status", () => {
     expect(body.database).toBe("connected");
     expect(body.environment).toBe("development");
     if (body.database !== "connected") return;
-    expect(body.tables).toEqual({ players: 0, decks: 0, games: 0, game_players: 0 });
+    expect(body.tables).toEqual({ users: 0, pods: 0, players: 0, decks: 0, games: 0, game_players: 0 });
+    expect(body.signIn).toBe("development");
     expect(body.migrations.applied).toBeGreaterThanOrEqual(1);
     expect(body.migrations.latest).toMatch(/^\d{4}_.+\.sql$/);
   });
 
   it("counts rows in every table", async () => {
-    const pod = await addPod(3);
+    const pod = await addRoster(3);
     const gameId = await addGame();
     for (const [i, p] of pod.entries()) await seat(gameId, p.playerId, p.deckId, i + 1);
 
     const body = (await (await get("/api/status")).json()) as StatusResponse;
     expect(body.database).toBe("connected");
     if (body.database !== "connected") return;
-    expect(body.tables).toEqual({ players: 3, decks: 3, games: 1, game_players: 3 });
+    expect(body.tables).toEqual({ users: 0, pods: 1, players: 3, decks: 3, games: 1, game_players: 3 });
   });
 
   it("returns 503 with the error when the database is unusable", async () => {

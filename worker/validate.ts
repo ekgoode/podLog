@@ -1,4 +1,13 @@
-import { DECK_SOURCES, LIMITS, detectDeckSource, type DeckInput, type DeckSource, type PlayerInput } from "../shared/types";
+import {
+  DECK_SOURCES,
+  LIMITS,
+  detectDeckSource,
+  type AssignableRole,
+  type DeckInput,
+  type DeckSource,
+  type InviteInput,
+  type PlayerInput,
+} from "../shared/types";
 import { HttpError } from "./http";
 
 function text(body: Record<string, unknown>, field: string, label: string, max: number): string {
@@ -17,8 +26,36 @@ function optionalText(body: Record<string, unknown>, field: string, label: strin
   return text(body, field, label, max);
 }
 
-export function validatePlayer(body: Record<string, unknown>): PlayerInput {
-  return { name: text(body, "name", "Name", LIMITS.playerName) };
+export function validatePlayer(body: Record<string, unknown>): PlayerInput & { me: boolean } {
+  return { name: text(body, "name", "Name", LIMITS.playerName), me: body.me === true };
+}
+
+export function validateDisplayName(body: Record<string, unknown>): string {
+  return text(body, "displayName", "Your name", LIMITS.displayName);
+}
+
+export function validatePodName(body: Record<string, unknown>): string {
+  return text(body, "name", "Pod name", LIMITS.podName);
+}
+
+export function validateAssignableRole(body: Record<string, unknown>): AssignableRole {
+  const role = body.role;
+  if (role === "editor" || role === "member") return role;
+  if (role === "owner") throw new HttpError(400, "A pod has one owner, and that can't be changed here", "role");
+  throw new HttpError(400, "Choose editor or member", "role");
+}
+
+export function validateInvite(body: Record<string, unknown>): InviteInput {
+  const role = validateAssignableRole(body);
+  const days = body.days ?? 7;
+  if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 30) {
+    throw new HttpError(400, "Links can last 1 to 30 days", "days");
+  }
+  const maxUses = body.maxUses ?? null;
+  if (maxUses !== null && (typeof maxUses !== "number" || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100)) {
+    throw new HttpError(400, "Uses must be 1 to 100, or unlimited", "maxUses");
+  }
+  return { role, days, maxUses };
 }
 
 export function validateDeck(body: Record<string, unknown>): DeckInput & { source: DeckSource } {

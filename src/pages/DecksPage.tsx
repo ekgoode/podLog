@@ -2,11 +2,13 @@ import type { Deck } from "../../shared/types";
 import { api } from "../api";
 import { Empty, Loading, Notice, Page, RowLink } from "../components/ui";
 import { navigate } from "../router";
+import { usePod } from "../session";
 import { useLoad } from "../useLoad";
 import { commanderLine } from "./deckText";
 
 export function DecksPage() {
-  const [decks, reload] = useLoad(() => api.decks(), []);
+  const pod = usePod();
+  const [decks, reload] = useLoad(() => api.decks(pod.id), [pod.id]);
 
   // The API sorts by owner then deck name, so groups come out in order.
   const groups: { owner: string; decks: Deck[] }[] = [];
@@ -21,10 +23,17 @@ export function DecksPage() {
   return (
     <Page
       title="Decks"
+      eyebrow={pod.name}
       action={
-        <button type="button" className="primary" onClick={() => navigate("/decks/new")}>
-          Add deck
-        </button>
+        pod.permissions.addDecks ? (
+          <button type="button" className="primary" onClick={() => navigate("/decks/new")}>
+            Add deck
+          </button>
+        ) : (
+          <button type="button" className="primary" onClick={() => navigate("/pod/me")}>
+            Add yourself to add decks
+          </button>
+        )
       }
     >
       {decks.state === "loading" && <Loading />}

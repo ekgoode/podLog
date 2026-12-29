@@ -1,73 +1,127 @@
+import { podAccess, signedInUser, type Ctx, type PodCtx } from "./context";
 import { HttpError, json, parseId } from "./http";
 import { createDeck, deleteDeck, listDecks, showDeck, updateDeck } from "./routes/decks";
-import { createPlayer, deletePlayer, listPlayers, showPlayer, updatePlayer } from "./routes/players";
+import { acceptInvite, createInvite, listInvites, previewInvite, revokeInvite } from "./routes/invites";
+import { getMe, updateMe } from "./routes/me";
+import { getMembers, removeMember, setMemberRole } from "./routes/members";
+import { claimPod, createPod, renamePod, showPod } from "./routes/pods";
+import { createPlayer, deletePlayer, linkMe, listPlayers, showPlayer, unlink, updatePlayer } from "./routes/players";
 import { getStatus } from "./routes/status";
 
-type Handler = () => Promise<Response>;
+type Params = Record<string, string>;
+type Handler =
+  | { auth: "none"; run: (env: Env) => Promise<Response> }
+  | { auth: "user"; run: (ctx: Ctx, params: Params) => Promise<Response> }
+  | { auth: "pod"; run: (ctx: PodCtx, params: Params) => Promise<Response> };
 
-/** Picks the handler for a method, or answers 405 listing the allowed ones. */
-function byMethod(method: string, handlers: Record<string, Handler>): Promise<Response> {
-  const handler = handlers[method] ?? (method === "HEAD" ? handlers.GET : undefined);
-  if (handler) return handler();
-  throw new HttpError(405, "method not allowed");
+const open = (run: (env: Env) => Promise<Response>): Handler => ({ auth: "none", run });
+const user = (run: (ctx: Ctx, params: Params) => Promise<Response>): Handler => ({ auth: "user", run });
+const pod = (run: (ctx: PodCtx, params: Params) => Promise<Response>): Handler => ({ auth: "pod", run });
+
+const id = (params: Params, key: string, what: string) => parseId(params[key], what);
+
+/**
+ * Every API route. ":name" matches one path segment. Every route except
+ * status needs a signed-in user; "pod" routes also need membership of :podId.
+ */
+const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
+  ["status", { GET: open(getStatus) }],
+  ["me", { GET: user(getMe), PUT: user(updateMe) }],
+  ["pods", { POST: user(createPod) }],
+  ["claim", { POST: user(claimPod) }],
+  ["invites/:token", { GET: user((c, p) => previewInvite(c, p.token!)) }],
+  ["invites/:token/accept", { POST: user((c, p) => acceptInvite(c, p.token!)) }],
+  ["pods/:podId", { GET: pod(showPod), PUT: pod(renamePod) }],
+  ["pods/:podId/members", { GET: pod(getMembers) }],
+  [
+    "pods/:podId/members/:userId",
+    {
+      PUT: pod((c, p) => setMemberRole(c, id(p, "userId", "Member"))),
+      DELETE: pod((c, p) => removeMember(c, id(p, "userId", "Member"))),
+    },
+  ],
+  ["pods/:podId/invites", { GET: pod(listInvites), POST: pod(createInvite) }],
+  ["pods/:podId/invites/:inviteId", { DELETE: pod((c, p) => revokeInvite(c, id(p, "inviteId", "Invite"))) }],
+  ["pods/:podId/players", { GET: pod(listPlayers), POST: pod(createPlayer) }],
+  [
+    "pods/:podId/players/:playerId",
+    {
+      GET: pod((c, p) => showPlayer(c, id(p, "playerId", "Player"))),
+      PUT: pod((c, p) => updatePlayer(c, id(p, "playerId", "Player"))),
+      DELETE: pod((c, p) => deletePlayer(c, id(p, "playerId", "Player"))),
+    },
+  ],
+  [
+    "pods/:podId/players/:playerId/link",
+    {
+      POST: pod((c, p) => linkMe(c, id(p, "playerId", "Player"))),
+      DELETE: pod((c, p) => unlink(c, id(p, "playerId", "Player"))),
+    },
+  ],
+  ["pods/:podId/decks", { GET: pod(listDecks), POST: pod(createDeck) }],
+  [
+    "pods/:podId/decks/:deckId",
+    {
+      GET: pod((c, p) => showDeck(c, id(p, "deckId", "Deck"))),
+      PUT: pod((c, p) => updateDeck(c, id(p, "deckId", "Deck"))),
+      DELETE: pod((c, p) => deleteDeck(c, id(p, "deckId", "Deck"))),
+    },
+  ],
+];
+
+function match(pattern: string, path: string[]): Params | null {
+  const parts = pattern.split("/");
+  if (parts.length !== path.length) return null;
+  const params: Params = {};
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
+    const seg = path[i]!;
+    if (part.startsWith(":")) {
+      if (!seg) return null;
+      try {
+        params[part.slice(1)] = decodeURIComponent(seg);
+      } catch {
+        return null; // malformed %-escape
+      }
+    } else if (part !== seg) {
+      return null;
+    }
+  }
+  return params;
 }
 
-function allowHeader(path: string[]): string | null {
-  if (path.length === 1 && path[0] === "status") return "GET, HEAD";
-  if (path.length === 1) return "GET, HEAD, POST";
-  if (path.length === 2) return "GET, HEAD, PUT, DELETE";
-  return null;
+function allowHeader(handlers: Record<string, Handler>): string {
+  const methods = Object.keys(handlers);
+  if (methods.includes("GET")) methods.splice(methods.indexOf("GET") + 1, 0, "HEAD");
+  return methods.join(", ");
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  // "/api/players/3" -> ["players", "3"]
+  // "/api/pods/3/players" -> ["pods", "3", "players"]
   const path = url.pathname.replace(/^\/api\/?/, "").replace(/\/$/, "").split("/");
-  const [resource, id] = path;
   const method = request.method;
 
   try {
-    if (path.length === 1 && resource === "status") {
-      return await byMethod(method, { GET: () => getStatus(env) });
-    }
-    if (resource === "players" && path.length <= 2) {
-      if (id === undefined) {
-        return await byMethod(method, {
-          GET: () => listPlayers(env),
-          POST: () => createPlayer(env, request),
-        });
+    for (const [pattern, handlers] of ROUTES) {
+      const params = match(pattern, path);
+      if (!params) continue;
+      const handler = handlers[method] ?? (method === "HEAD" ? handlers.GET : undefined);
+      if (!handler) {
+        const res = new HttpError(405, "method not allowed").toResponse();
+        res.headers.set("allow", allowHeader(handlers));
+        return res;
       }
-      const playerId = parseId(id, "Player");
-      return await byMethod(method, {
-        GET: () => showPlayer(env, playerId),
-        PUT: () => updatePlayer(env, playerId, request),
-        DELETE: () => deletePlayer(env, playerId),
-      });
-    }
-    if (resource === "decks" && path.length <= 2) {
-      if (id === undefined) {
-        return await byMethod(method, {
-          GET: () => listDecks(env, url),
-          POST: () => createDeck(env, request),
-        });
-      }
-      const deckId = parseId(id, "Deck");
-      return await byMethod(method, {
-        GET: () => showDeck(env, deckId),
-        PUT: () => updateDeck(env, deckId, request),
-        DELETE: () => deleteDeck(env, deckId),
-      });
+      if (handler.auth === "none") return await handler.run(env);
+      const ctx: Ctx = { env, db: env.DB, request, url, user: await signedInUser(request, env) };
+      if (handler.auth === "user") return await handler.run(ctx, params);
+      return await handler.run(await podAccess(ctx, parseId(params.podId, "Pod")), params);
     }
     // Only /api/* reaches the Worker (see run_worker_first in wrangler.jsonc);
     // everything else is the React app, served straight from static assets.
     throw new HttpError(404, "not found");
   } catch (err) {
-    if (err instanceof HttpError) {
-      const res = err.toResponse();
-      const allow = err.status === 405 ? allowHeader(path) : null;
-      if (allow) res.headers.set("allow", allow);
-      return res;
-    }
+    if (err instanceof HttpError) return err.toResponse();
     console.error("unhandled API error", method, url.pathname, err);
     return json({ error: "Something went wrong. Try again." }, { status: 500 });
   }

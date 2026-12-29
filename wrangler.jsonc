@@ -20,7 +20,13 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  "vars": { "ENVIRONMENT": "production" },
+  // Cloudflare Access (sign-in). Not secret: the team domain and the Access
+  // application's audience (AUD) tag. ACCESS_AUD can list several, comma-separated.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
   "d1_databases": [
     {
       "binding": "DB",
@@ -36,7 +42,11 @@
       "name": "podlog",
       "workers_dev": true,
       "preview_urls": true,
-      "vars": { "ENVIRONMENT": "preview" },
+      "vars": {
+        "ENVIRONMENT": "preview",
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": ""
+      },
       "d1_databases": [
         {
           "binding": "DB",
