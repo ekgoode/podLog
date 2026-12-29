@@ -11,11 +11,9 @@ See [CLAUDE.md](CLAUDE.md) for how the project is laid out and deployed.
 
 ## Cloudflare setup (browser only)
 
-1. **Database IDs.** In GitHub, open `wrangler.jsonc`, tap the pencil icon, and
-   replace `<PROD_ID>` and `<PREVIEW_ID>` with the IDs of `podlog-prod` and
-   `podlog-preview` (Cloudflare dashboard → Storage & Databases → D1 → open the
-   database → copy its ID). Until you do, every deploy stops with a clear error
-   and changes nothing.
+1. **Database IDs** are already set in `wrangler.jsonc` (`podlog-prod` at the top
+   level, `podlog-preview` under `env.preview`). If you ever recreate a database,
+   update its ID there.
 2. **Connect the repo.** Cloudflare dashboard → Workers & Pages → `podlog` →
    Settings → Build → connect this GitHub repository. Use:
    - Build command: `npm run build`

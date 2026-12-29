@@ -25,7 +25,7 @@
     {
       "binding": "DB",
       "database_name": "podlog-prod",
-      "database_id": "<PROD_ID>",
+      "database_id": "9856f36f-6695-4600-a03b-69a82158885a",
       "migrations_dir": "migrations"
     }
   ],
@@ -41,7 +41,7 @@
         {
           "binding": "DB",
           "database_name": "podlog-preview",
-          "database_id": "<PREVIEW_ID>",
+          "database_id": "f7e0d257-4335-46e4-9148-0c20defec051",
           "migrations_dir": "migrations"
         }
       ]
