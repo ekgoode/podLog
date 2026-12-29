@@ -39,8 +39,8 @@ export async function createMyDeck(ctx: Ctx): Promise<Response> {
     const row = await ctx.db
       .prepare(
         `INSERT INTO decks (owner_user_id, name, commander, partner_commander, source, url,
-                            color_identity, commander_status, commander_checked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) RETURNING id`,
+                            color_identity, commander_status, bracket, commander_checked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) RETURNING id`,
       )
       .bind(ctx.user.id, ...deckValues(input, checked))
       .first<{ id: number }>();
@@ -59,7 +59,7 @@ export async function updateMyDeck(ctx: Ctx, id: number): Promise<Response> {
     await ctx.db
       .prepare(
         `UPDATE decks SET name = ?, commander = ?, partner_commander = ?, source = ?, url = ?,
-           color_identity = ?, commander_status = ?, commander_checked_at = datetime('now')
+           color_identity = ?, commander_status = ?, bracket = ?, commander_checked_at = datetime('now')
          WHERE id = ? AND owner_user_id = ?`,
       )
       .bind(...deckValues(input, checked), id, ctx.user.id)

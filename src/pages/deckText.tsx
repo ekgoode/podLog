@@ -1,8 +1,9 @@
-import type { Deck, DeckSource } from "../../shared/types";
+import { bracketLabel, type Deck, type DeckSource } from "../../shared/types";
 import { WithPips } from "../components/commander";
 
-export function commanderLine(deck: Pick<Deck, "commander" | "partnerCommander">): string {
-  return deck.partnerCommander ? `${deck.commander} + ${deck.partnerCommander}` : deck.commander;
+export function commanderLine(deck: Pick<Deck, "commander" | "partnerCommander"> & { bracket?: Deck["bracket"] }): string {
+  const commanders = deck.partnerCommander ? `${deck.commander} + ${deck.partnerCommander}` : deck.commander;
+  return deck.bracket ? `${commanders} · ${bracketLabel(deck.bracket)}` : commanders;
 }
 
 /** A deck's name with its colors, and a tag when its commander name needs fixing. */

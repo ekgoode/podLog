@@ -34,7 +34,7 @@ API and a D1 database (binding `DB`).
   - `worker/auth.ts`: verifies the Cloudflare Access JWT. `worker/context.ts`:
     finds or creates the user, loads pod membership, `requireRole`.
   - `worker/routes/`: one file per resource (`status`, `me`, `pods`, `members`,
-    `invites`, `players`, `decks`, `games`).
+    `invites`, `players`, `decks`, `games`, `stats`).
   - `worker/scryfall.ts`: card lookups on Scryfall (commander suggestions and
     checks, kept in memory for 12 hours). `worker/deckColors.ts`: checks a deck's
     commanders when it's saved, and checks older or unchecked decks in the
@@ -51,9 +51,11 @@ API and a D1 database (binding `DB`).
     opened is kept in localStorage so `/` can reopen it.
   - `src/pages/`: one component per screen. `src/components/ui.tsx`: shared UI
     (`Page` puts the screen's main action at the bottom, above the tab bar).
-- Navigation follows whose data it is. Two tabs: **Pods** (`/pods`, then
-  `/pods/:podId` for a pod's home with its games, players & decks, and members)
-  and **Me** (`/me`: your name, your decks, sign out; `/me/decks/...` to edit them). Everything
+- Navigation follows whose data it is. Three tabs: **Pods** (`/pods`, then
+  `/pods/:podId` for a pod's home with its games, players & decks, and members),
+  **Data** (`/data` for your stats across pods, `/data/pods/:podId` for one pod's;
+  `?range=year|90d`), and **Me** (`/me`: your name, your decks, sign out;
+  `/me/decks/...` to edit them). Everything
   about one pod lives under `/pods/:podId/...`; the routes are in `podScreen` in
   `src/App.tsx`. Old addresses (`/games`, `/players`, `/pod`, `/decks`,
   `/account`) redirect to the new ones.
@@ -123,6 +125,8 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
   any deck the pod can see, including ones played in its games.
   For any deck, leave `source` out and the server works it out from `url`
   (Moxfield, Archidekt or manual).
+- `GET /api/me/stats`, `GET /api/pods/:podId/stats`, both with `?from=YYYY-MM-DD`
+  (the app works it out from the viewer's local date). See "Stats" below.
 - `GET /api/commanders?q=lath[&partner=1]`: commander suggestions while typing
   (`partner=1` also suggests backgrounds). `available: false` when Scryfall can't
   be reached.
@@ -148,6 +152,32 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
   hours, 10 decks per request, after the response is sent).
 - Older decks that don't match are marked `not_found` ("Check commander name" in
   the app) and must get a real commander on their next save.
+
+## Brackets
+
+- A deck can have a bracket (`decks.bracket`): '1' to '5' or 'cedh', NULL when
+  not set. Its owner (or an editor, for decks of players without an account)
+  sets it on the deck form.
+- A game's bracket isn't stored. `gameBracket` in `shared/types.ts` works it
+  out whenever a game is read: the most common bracket among its decks (decks
+  without one are left out); on a tie, the average of the tied ones rounded
+  down, with cEDH counted as 6. So it follows later changes to deck brackets.
+
+## Stats (Data tab)
+
+- Only finished games count. A draw is a game played but not a win.
+- "Your games" are seats of any player linked to your account, whatever deck
+  you played. Deck stats count every game the deck was in, borrowed or not.
+- Nemesis: whoever knocked you out most often in the range. Players linked to
+  one account count as one person across pods (named as in their latest
+  knock-out); ties are all listed.
+- My stats: win rate by color (decks that include each color, or exact color
+  combinations) and by deck. Pod stats: players and commanders (no deck board).
+- Players, decks and commanders are ranked by win rate once they have 3 games
+  (`MIN_RANKED_GAMES`, `rankStandings` in `shared/types.ts`); the rest are
+  listed as "not enough games yet".
+- Charts are plain HTML/CSS (`src/components/charts.tsx`, colors `--chart-*` in
+  `styles.css`), each next to a list with the same numbers.
 
 ## Commands
 

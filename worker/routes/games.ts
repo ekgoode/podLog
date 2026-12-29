@@ -1,4 +1,4 @@
-import type { Game, GameSeat, GameSummary } from "../../shared/types";
+import { gameBracket, type Bracket, type Game, type GameSeat, type GameSummary } from "../../shared/types";
 import { requireRole, type PodCtx } from "../context";
 import { HttpError, constraintKind, json, notFound, readJson } from "../http";
 import { POD_DECKS } from "../deckSql";
@@ -12,15 +12,21 @@ const SELECT_SUMMARY = `
           WHERE gp.game_id = g.id AND gp.won = 1) AS winnerName,
          (SELECT json_group_array(name) FROM (
             SELECT p.name FROM game_players gp JOIN players p ON p.id = gp.player_id
-            WHERE gp.game_id = g.id ORDER BY gp.seat)) AS playerNames
+            WHERE gp.game_id = g.id ORDER BY gp.seat)) AS playerNames,
+         (SELECT json_group_array(d.bracket) FROM game_players gp JOIN decks d ON d.id = gp.deck_id
+          WHERE gp.game_id = g.id) AS deckBrackets
   FROM games g`;
 
 export async function listGames(ctx: PodCtx): Promise<Response> {
   const { results } = await ctx.db
     .prepare(`${SELECT_SUMMARY} WHERE g.pod_id = ? ORDER BY g.played_on DESC, g.id DESC LIMIT 500`)
     .bind(ctx.pod.id)
-    .all<Omit<GameSummary, "playerNames"> & { playerNames: string }>();
-  const games: GameSummary[] = results.map((g) => ({ ...g, playerNames: JSON.parse(g.playerNames) as string[] }));
+    .all<Omit<GameSummary, "playerNames" | "bracket"> & { playerNames: string; deckBrackets: string }>();
+  const games: GameSummary[] = results.map(({ deckBrackets, ...g }) => ({
+    ...g,
+    playerNames: JSON.parse(g.playerNames) as string[],
+    bracket: gameBracket(JSON.parse(deckBrackets) as (Bracket | null)[]),
+  }));
   return json({ games });
 }
 
@@ -36,7 +42,7 @@ async function getGame(ctx: PodCtx, id: number): Promise<Game> {
       .prepare(
         `SELECT gp.seat, gp.player_id AS playerId, p.name AS playerName,
                 gp.deck_id AS deckId, d.name AS deckName, d.commander, d.partner_commander AS partnerCommander,
-                d.color_identity AS colorIdentity,
+                d.color_identity AS colorIdentity, d.bracket AS deckBracket,
                 COALESCE(op.name, lp.name, u.display_name) AS deckOwnerName,
                 NOT (d.owner_player_id IS gp.player_id OR (d.owner_user_id IS NOT NULL AND d.owner_user_id IS p.user_id))
                   AS deckBorrowed,
@@ -54,10 +60,14 @@ async function getGame(ctx: PodCtx, id: number): Promise<Game> {
       )
       .bind(ctx.pod.id, id),
   ]);
-  const game = gameRows?.results[0] as Omit<Game, "seats"> | undefined;
+  const game = gameRows?.results[0] as Omit<Game, "seats" | "bracket"> | undefined;
   if (!game) throw notFound("Game");
   const seats = (seatRows?.results ?? []) as (Omit<GameSeat, "won" | "deckBorrowed"> & { won: number; deckBorrowed: number })[];
-  return { ...game, seats: seats.map((s) => ({ ...s, won: s.won === 1, deckBorrowed: s.deckBorrowed === 1 })) };
+  return {
+    ...game,
+    seats: seats.map((s) => ({ ...s, won: s.won === 1, deckBorrowed: s.deckBorrowed === 1 })),
+    bracket: gameBracket(seats.map((s) => s.deckBracket)),
+  };
 }
 
 export async function showGame(ctx: PodCtx, id: number): Promise<Response> {

@@ -14,6 +14,8 @@ import type {
   MeResponse,
   CommanderSuggestions,
   PodDeckInput,
+  MyStats,
+  PodStats,
   Player,
   PlayerInput,
   PodSummary,
@@ -78,7 +80,12 @@ export function onSignedOut(listener: () => void): () => void {
 
 const pod = (podId: number) => `/pods/${podId}`;
 
+const fromQuery = (from: string | null) => (from ? `?from=${from}` : "");
+
 export const api = {
+  myStats: (from: string | null) => request<{ stats: MyStats }>(`/me/stats${fromQuery(from)}`).then((r) => r.stats),
+  podStats: (podId: number, from: string | null) =>
+    request<{ stats: PodStats }>(`${pod(podId)}/stats${fromQuery(from)}`).then((r) => r.stats),
   me: () => request<MeResponse>("/me"),
   commanders: (q: string, partner: boolean) =>
     request<CommanderSuggestions>(`/commanders?${new URLSearchParams({ q, ...(partner ? { partner: "1" } : {}) })}`),

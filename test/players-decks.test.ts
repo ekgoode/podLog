@@ -141,6 +141,7 @@ describe("decks API", () => {
       url: null,
       colorIdentity: "BG",
       commanderStatus: "ok",
+      bracket: null,
       ownerUserId: null,
     });
     const player = (await (await api(`/players/${alex.id}`)).json()) as { player: Player };

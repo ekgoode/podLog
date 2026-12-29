@@ -10,6 +10,7 @@ import { configureScryfall } from "./scryfall";
 import { getMembers, removeMember, setMemberRole } from "./routes/members";
 import { claimPod, createPod, renamePod, showPod } from "./routes/pods";
 import { createPlayer, deletePlayer, linkMe, listPlayers, showPlayer, unlink, updatePlayer } from "./routes/players";
+import { getMyStats, getPodStats } from "./routes/stats";
 import { getStatus } from "./routes/status";
 
 type Params = Record<string, string>;
@@ -40,6 +41,7 @@ const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
       DELETE: user((c, p) => deleteMyDeck(c, id(p, "deckId", "Deck"))),
     },
   ],
+  ["me/stats", { GET: user(getMyStats) }],
   ["commanders", { GET: user(listCommanders) }],
   ["pods", { POST: user(createPod) }],
   ["claim", { POST: user(claimPod) }],
@@ -47,6 +49,7 @@ const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
   ["invites/:token/accept", { POST: user((c, p) => acceptInvite(c, p.token!)) }],
   ["pods/:podId", { GET: pod(showPod), PUT: pod(renamePod) }],
   ["pods/:podId/members", { GET: pod(getMembers) }],
+  ["pods/:podId/stats", { GET: pod(getPodStats) }],
   [
     "pods/:podId/members/:userId",
     {

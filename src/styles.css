@@ -823,3 +823,428 @@ button.row-button {
   background: var(--warn);
   color: #fff;
 }
+
+/* ---------- Data tab ---------- */
+
+/* Chart colors: the accent is the series that matters; the gray is context.
+   Checked against the card surface in both modes (accent >= 3:1). */
+:root {
+  --chart-accent: #6d5bd0;
+  --chart-rest: #cfcadf;
+  --chart-track: #ebe8f6;
+  --chart-grid: #e7e4f0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart-accent: #9b8cf0;
+    --chart-rest: #4a4361;
+    --chart-track: #2c2742;
+    --chart-grid: #322c48;
+  }
+}
+
+/* Filters scope everything below them. */
+.filters {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.filters .field {
+  margin: 0;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.segmented button {
+  min-height: 48px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.stats {
+  display: grid;
+  gap: 8px;
+  transition: opacity 0.15s;
+}
+/* While a new range loads, the old numbers stay, faded. */
+.stats-refreshing {
+  opacity: 0.5;
+}
+.stats > section > h2:first-child {
+  margin-top: 16px;
+}
+.card-title {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+/* Headline numbers: the win rate leads, the rest sit beside it. */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px 12px;
+}
+.stat {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+.stat-hero {
+  grid-column: 1 / -1;
+}
+.stat-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.stat-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.stat-hero .stat-value {
+  font-size: 3.2rem;
+}
+.stat-detail {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.nemesis h2 {
+  margin-bottom: 4px;
+}
+.nemesis p {
+  margin: 0;
+}
+.nemesis-list {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+}
+.nemesis-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.nemesis-name {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.nemesis-count {
+  color: var(--muted);
+}
+.nemesis-count strong {
+  color: var(--text);
+}
+
+.result-won {
+  font-weight: 700;
+}
+.month-list {
+  margin-top: 8px;
+}
+.month-list .row-static {
+  min-height: 0;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.color-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.color-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pip-unknown {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 50%;
+  border: 1px dashed var(--muted);
+}
+
+/* Column chart: thin columns from one baseline, 4px rounded tops. */
+.chart {
+  margin: 0;
+}
+.chart-legend {
+  display: flex;
+  gap: 16px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.key {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.key-accent {
+  background: var(--chart-accent);
+}
+.key-rest {
+  background: var(--chart-rest);
+}
+.chart-plot {
+  display: flex;
+  gap: 6px;
+  height: 180px;
+}
+.chart-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  /* Leaves room for the month labels under the columns. */
+  padding-bottom: 22px;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 1.5em;
+}
+.chart-axis span {
+  transform: translateY(-50%);
+}
+.chart-axis span:last-child {
+  transform: translateY(50%);
+}
+.chart-columns {
+  flex: 1;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Gridlines at the top, middle and baseline, behind the columns. */
+  background:
+    linear-gradient(var(--chart-grid), var(--chart-grid)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--chart-grid), var(--chart-grid)) 0 calc((100% - 22px) / 2) / 100% 1px no-repeat,
+    linear-gradient(var(--border), var(--border)) 0 calc(100% - 22px) / 100% 1px no-repeat;
+}
+.chart-columns li {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* The whole column slot is the tap target, not just the bar. */
+.chart-hit {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.chart-columns li.active .chart-hit {
+  background: color-mix(in srgb, var(--chart-accent) 10%, transparent);
+}
+.chart-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  width: min(24px, 70%);
+}
+.seg {
+  display: block;
+  min-height: 2px;
+  flex-basis: 0;
+}
+.seg-accent {
+  background: var(--chart-accent);
+}
+.seg-rest {
+  background: var(--chart-rest);
+}
+/* Only the top of the column is rounded; it grows from a square baseline. */
+.chart-bar .seg:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.chart-x {
+  height: 22px;
+  padding-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1;
+  text-align: center;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chart-readout {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Meter list: name, bar and figure per row, bars aligned. */
+.meters {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.meters li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.2em;
+  grid-template-areas: "text figure" "track track";
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.meters li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.meter-text {
+  grid-area: text;
+  display: grid;
+  min-width: 0;
+}
+.meter-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.meter-name a {
+  color: inherit;
+}
+.meter-detail {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.meter-track {
+  grid-area: track;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--chart-track);
+  overflow: hidden;
+}
+.meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--chart-accent);
+}
+.meter-figure {
+  grid-area: figure;
+  text-align: right;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+.rank {
+  display: inline-block;
+  min-width: 1.4em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.not-ranked {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+/* iPad and wider: the bar sits beside the name. */
+@media (min-width: 640px) {
+  .meters li {
+    grid-template-columns: minmax(0, 14em) minmax(0, 1fr) 3.2em;
+    grid-template-areas: "text track figure";
+  }
+  .filters {
+    grid-template-columns: 1fr 1.4fr;
+    align-items: end;
+  }
+}
+
+/* ---- Deck bracket: one row of big choices. */
+.bracket-field {
+  margin: 0 0 16px;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.bracket-field legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.bracket-options {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.bracket-option {
+  position: relative;
+}
+.bracket-option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+}
+.bracket-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  font-weight: 600;
+}
+.bracket-option input:checked + span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.bracket-option input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+fieldset:disabled .bracket-option span {
+  opacity: 0.7;
+}
+@media (min-width: 640px) {
+  .bracket-options {
+    grid-template-columns: repeat(7, 1fr);
+  }
+}
+.segmented-2 {
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 12px;
+  background: var(--bg);
+}
+.bracket-field .hint {
+  margin-top: 8px;
+}

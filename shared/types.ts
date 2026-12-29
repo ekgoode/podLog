@@ -126,6 +126,32 @@ export interface Player {
  * A deck belongs to an account (you add it once and play it in all your pods)
  * or, for a player with no account, to that player in one pod.
  */
+/** How strong a deck is: 1 to 5, or cEDH. */
+export const BRACKETS = ["1", "2", "3", "4", "5", "cedh"] as const;
+export type Bracket = (typeof BRACKETS)[number];
+
+export function bracketLabel(bracket: Bracket): string {
+  return bracket === "cedh" ? "cEDH" : `Bracket ${bracket}`;
+}
+
+/**
+ * A game's bracket, from its decks' brackets (decks with none are left out):
+ * the most common one. When several are equally common, their average rounded
+ * down. cEDH counts as 6 for that.
+ */
+export function gameBracket(brackets: (Bracket | null)[]): Bracket | null {
+  const counts = new Map<number, number>();
+  for (const b of brackets) if (b !== null) {
+    const n = b === "cedh" ? 6 : Number(b);
+    counts.set(n, (counts.get(n) ?? 0) + 1);
+  }
+  if (counts.size === 0) return null;
+  const most = Math.max(...counts.values());
+  const modes = [...counts].filter(([, c]) => c === most).map(([n]) => n);
+  const n = Math.floor(modes.reduce((a, b) => a + b, 0) / modes.length);
+  return n >= 6 ? "cedh" : (String(n) as Bracket);
+}
+
 export interface Deck {
   id: number;
   name: string;
@@ -137,6 +163,7 @@ export interface Deck {
   colorIdentity: string | null;
   /** "ok": the commander names are real commanders. "not_found": they aren't. null: not checked yet. */
   commanderStatus: CommanderStatus;
+  bracket: Bracket | null;
   /** The account the deck belongs to, or null for a deck of a player with no account. */
   ownerUserId: number | null;
   /**
@@ -187,6 +214,8 @@ export interface DeckInput {
   /** Leave out to have the server work it out from the link. */
   source?: DeckSource;
   url?: string | null;
+  /** Leave out or null for none. */
+  bracket?: Bracket | null;
 }
 
 /** A deck for a player with no account, added in their pod. */
@@ -228,6 +257,7 @@ export interface GameSeat {
   deckOwnerName: string;
   /** The deck belongs to someone else. */
   deckBorrowed: boolean;
+  deckBracket: Bracket | null;
   knockedOutTurn: number | null;
   knockedOutById: number | null;
   won: boolean;
@@ -243,6 +273,8 @@ export interface Game {
   turns: number | null;
   notes: string | null;
   seats: GameSeat[];
+  /** From the decks' brackets (gameBracket); null if none have one. */
+  bracket: Bracket | null;
 }
 
 /** One line per game in the list. */
@@ -256,6 +288,7 @@ export interface GameSummary {
   winnerName: string | null;
   /** Player names in seat order. */
   playerNames: string[];
+  bracket: Bracket | null;
 }
 
 export interface SeatInput {
@@ -319,4 +352,120 @@ export function detectDeckSource(url: string): Exclude<DeckSource, "manual"> | n
   if (host === "archidekt.com" || host.endsWith(".archidekt.com")) return "archidekt";
   if (host === "moxfield.com" || host.endsWith(".moxfield.com")) return "moxfield";
   return null;
+}
+
+// ---------------------------------------------------------------- stats
+
+/** Time ranges for the Data tab. */
+export type StatsRange = "all" | "year" | "90d";
+
+export const STATS_RANGES: { value: StatsRange; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "year", label: "This year" },
+  { value: "90d", label: "Last 90 days" },
+];
+
+/** The first day (YYYY-MM-DD) a range covers, from today's local date; null for all time. */
+export function rangeStart(range: StatsRange, today: Date = new Date()): string | null {
+  const ymd = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (range === "year") return `${today.getFullYear()}-01-01`;
+  if (range === "90d") {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 89);
+    return ymd(d);
+  }
+  return null;
+}
+
+/** Players, decks and commanders need this many games to be ranked. */
+export const MIN_RANKED_GAMES = 3;
+
+/** Games played with each color. A two-color deck counts for both; "C" is a colorless deck. */
+export type ColorCounts = Record<Color | "C" | "unknown", number>;
+
+export interface MonthStats {
+  /** YYYY-MM */
+  month: string;
+  games: number;
+  wins: number;
+  colors: ColorCounts;
+}
+
+export interface RecentGame {
+  gameId: number;
+  podId: number;
+  podName: string;
+  playedOn: string;
+  deckName: string;
+  colorIdentity: string | null;
+  result: "won" | "out" | "lost" | "draw";
+  knockedOutTurn: number | null;
+  knockedOutByName: string | null;
+  bracket: Bracket | null;
+}
+
+/** Whoever knocked you out the most. One person even across pods, if they have an account. */
+export interface Nemesis {
+  name: string;
+  pods: { id: number; name: string }[];
+  knockouts: number;
+}
+
+export interface MyStats {
+  games: number;
+  wins: number;
+  draws: number;
+  /** Your last 10 games, newest first. */
+  recent: RecentGame[];
+  /** Oldest first, with no gaps from your first game in the range to your last. */
+  months: MonthStats[];
+  /** Everyone tied for the most knock-outs of you; empty if nobody knocked you out. */
+  nemeses: Nemesis[];
+  /** Games and wins with a deck that includes each color ("C": colorless decks). */
+  byColor: Record<Color | "C", { games: number; wins: number }>;
+  /** Games and wins by exact color identity ("BG"); colorless is "". Decks with unknown colors are left out. */
+  byIdentity: { colorIdentity: string; games: number; wins: number }[];
+  /** The decks you played (yours or borrowed). */
+  decks: Standing[];
+}
+
+export interface Standing {
+  id: number;
+  name: string;
+  /** For decks: whose deck it is. */
+  detail?: string;
+  colorIdentity?: string | null;
+  games: number;
+  wins: number;
+}
+
+export interface PodStats {
+  games: number;
+  draws: number;
+  averageTurns: number | null;
+  longest: { gameId: number; turns: number; playedOn: string } | null;
+  shortest: { gameId: number; turns: number; playedOn: string } | null;
+  /** How games were won, most common first. "Not recorded" when no win type was given. */
+  winTypes: { name: string; games: number }[];
+  /** Oldest first, with no gaps. */
+  months: { month: string; games: number }[];
+  players: Standing[];
+  /** Keyed by commander and partner ("A & B"). */
+  commanders: Standing[];
+}
+
+/** Wins over games, or null with no games. */
+export function winRate(s: { games: number; wins: number }): number | null {
+  return s.games > 0 ? s.wins / s.games : null;
+}
+
+/** Ranked first by win rate (enough games only), then the rest by games played. */
+export function rankStandings<T extends { games: number; wins: number; name: string }>(list: T[]): { ranked: T[]; unranked: T[] } {
+  const ranked = list
+    .filter((s) => s.games >= MIN_RANKED_GAMES)
+    .sort((a, b) => b.wins / b.games - a.wins / a.games || b.games - a.games || a.name.localeCompare(b.name));
+  const unranked = list
+    .filter((s) => s.games < MIN_RANKED_GAMES)
+    .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name));
+  return { ranked, unranked };
 }

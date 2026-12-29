@@ -1,4 +1,4 @@
-import type { Game, GameSummary } from "../../shared/types";
+import { bracketLabel, type Game, type GameSummary } from "../../shared/types";
 
 /** Today's date where you are, as YYYY-MM-DD. */
 export function today(): string {
@@ -24,8 +24,8 @@ export function resultTitle(g: Pick<GameSummary, "status" | "result" | "winnerNa
   return `${g.winnerName ?? "Someone"} won`;
 }
 
-export function gameDetail(g: Pick<GameSummary, "winType" | "turns">): string {
-  return [g.winType, g.turns ? `${g.turns} turns` : null].filter(Boolean).join(" · ");
+export function gameDetail(g: Pick<GameSummary, "winType" | "turns" | "bracket">): string {
+  return [g.bracket ? bracketLabel(g.bracket) : null, g.winType, g.turns ? `${g.turns} turns` : null].filter(Boolean).join(" · ");
 }
 
 export function winnerName(game: Game): string | null {
