@@ -51,6 +51,7 @@ export function CommanderField({
   error,
   required,
   autoFocus,
+  readOnly = false,
 }: {
   label: string;
   value: string;
@@ -60,6 +61,8 @@ export function CommanderField({
   error?: string;
   required?: boolean;
   autoFocus?: boolean;
+  /** Shown but not editable: no typing hint. */
+  readOnly?: boolean;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -156,7 +159,7 @@ export function CommanderField({
     : partner
       ? "Start typing, then pick the partner or background."
       : "Start typing, then pick your commander.";
-  const describedBy = [hintId, error ? errorId : null].filter(Boolean).join(" ");
+  const describedBy = [readOnly ? null : hintId, error ? errorId : null].filter(Boolean).join(" ") || undefined;
 
   return (
     <div className="field commander-field">
@@ -193,9 +196,11 @@ export function CommanderField({
         }}
         onKeyDown={onKeyDown}
       />
-      <p id={hintId} className="hint">
-        {hint}
-      </p>
+      {!readOnly && (
+        <p id={hintId} className="hint">
+          {hint}
+        </p>
+      )}
       {showList && (
         <div className="suggestions-wrap">
           {suggestions.length > 0 ? (

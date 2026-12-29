@@ -6,7 +6,8 @@ import { validatePlayer } from "../validate";
 
 const SELECT_PLAYER = `
   SELECT p.id, p.name, p.user_id AS userId, u.display_name AS linkedName,
-         (SELECT COUNT(*) FROM decks d WHERE d.owner_id = p.id) AS deckCount
+         (SELECT COUNT(*) FROM decks d
+          WHERE d.owner_player_id = p.id OR (p.user_id IS NOT NULL AND d.owner_user_id = p.user_id)) AS deckCount
   FROM players p LEFT JOIN users u ON u.id = p.user_id`;
 
 function duplicateName(name: string) {

@@ -161,7 +161,7 @@ function SeatCard({
   }, [open, defaultTurn]);
   const out = seat.knockedOutTurn !== null;
   const killer = game.seats.find((s) => s.playerId === seat.knockedOutById)?.playerName;
-  const borrowed = seat.deckOwnerName !== seat.playerName;
+  const borrowed = seat.deckBorrowed;
 
   return (
     <li className={`seat${out ? " seat-out" : ""}${seat.won ? " seat-winner" : ""}`}>

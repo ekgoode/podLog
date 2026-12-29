@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import type { ApiError, CreatedInvite, Deck, Invite, InvitePreview, Member, MeResponse, Player, PodSummary } from "../shared/types";
+import type { ApiError, CreatedInvite, Deck, Game, Invite, InvitePreview, Member, MeResponse, Player, PodSummary } from "../shared/types";
 import { sha256Hex } from "../worker/tokens";
 import { addPlayer, addPod } from "./helpers";
 
@@ -232,29 +232,54 @@ describe("what members can do", () => {
     await body(await bea(`/pods/${pod.id}/players/${existing.player.id}/link`, { method: "DELETE" }));
   });
 
-  it("manage only their own decks", async () => {
+  it("manage their own decks from Me, and not anyone else's", async () => {
     const pod = await podWith("member");
     const deck = { name: "Elves", commander: "Lathril" };
-    const noPlayer = await bea(`/pods/${pod.id}/decks`, { method: "POST", json: { ...deck, ownerId: pod.playerId } });
-    expect((await body<ApiError>(noPlayer, 403)).error).toMatch(/Link yourself/);
+    const mine = (await body<{ deck: Deck }>(await bea("/me/decks", { method: "POST", json: deck }), 201)).deck;
+    expect(mine).toMatchObject({ name: "Elves", ownerName: "Bea", playerId: null });
 
-    const mine = (await body<{ player: Player }>(await bea(`/pods/${pod.id}/players`, { method: "POST", json: { name: "Bea", me: true } }), 201)).player;
-    const created = (await body<{ deck: Deck }>(await bea(`/pods/${pod.id}/decks`, { method: "POST", json: { ...deck, ownerId: mine.id } }), 201)).deck;
-    await body(await bea(`/pods/${pod.id}/decks/${created.id}`, { method: "PUT", json: { ...deck, name: "Elfball", ownerId: mine.id } }));
-    // Can't give it away, or touch Alex's.
-    expect((await bea(`/pods/${pod.id}/decks/${created.id}`, { method: "PUT", json: { ...deck, ownerId: pod.playerId } })).status).toBe(403);
-    const alexDeck = (await body<{ deck: Deck }>(await alex(`/pods/${pod.id}/decks`, { method: "POST", json: { ...deck, ownerId: pod.playerId } }), 201)).deck;
-    expect((await bea(`/pods/${pod.id}/decks/${alexDeck.id}`, { method: "DELETE" })).status).toBe(403);
-    expect((await bea(`/pods/${pod.id}/decks/${created.id}`, { method: "DELETE" })).status).toBe(204);
+    // It's in the pod for everyone to see, under Bea's name, once she's on the roster.
+    let list = (await body<{ decks: Deck[] }>(await alex(`/pods/${pod.id}/decks`))).decks;
+    expect(list.find((d) => d.id === mine.id)).toMatchObject({ ownerName: "Bea", playerId: null });
+    const player = (await body<{ player: Player }>(await bea(`/pods/${pod.id}/players`, { method: "POST", json: { name: "B", me: true } }), 201)).player;
+    list = (await body<{ decks: Deck[] }>(await alex(`/pods/${pod.id}/decks?playerId=${player.id}`))).decks;
+    expect(list.map((d) => [d.name, d.ownerName])).toEqual([["Elves", "B"]]);
+    expect((await body<{ player: Player }>(await alex(`/pods/${pod.id}/players/${player.id}`))).player.deckCount).toBe(1);
+
+    // Not through the pod, not even by the pod's owner.
+    const viaPod = await alex(`/pods/${pod.id}/decks/${mine.id}`, { method: "PUT", json: { ...deck, playerId: player.id } });
+    expect((await body<ApiError>(viaPod, 403)).error).toBe("Only B can edit their decks");
+    expect((await bea(`/pods/${pod.id}/decks/${mine.id}`, { method: "DELETE" })).status).toBe(403);
+
+    // Members can't add decks for players without an account, or touch other people's.
+    const sam = (await body<{ player: Player }>(await alex(`/pods/${pod.id}/players`, { method: "POST", json: { name: "Sam" } }), 201)).player;
+    expect((await bea(`/pods/${pod.id}/decks`, { method: "POST", json: { ...deck, playerId: sam.id } })).status).toBe(403);
+    const alexDeck = (await body<{ deck: Deck }>(await alex("/me/decks", { method: "POST", json: deck }), 201)).deck;
+    expect((await bea(`/me/decks/${alexDeck.id}`)).status).toBe(404);
+    expect((await bea(`/me/decks/${alexDeck.id}`, { method: "DELETE" })).status).toBe(404);
+
+    await body(await bea(`/me/decks/${mine.id}`, { method: "PUT", json: { ...deck, name: "Elfball" } }));
+    expect((await bea(`/me/decks/${mine.id}`, { method: "DELETE" })).status).toBe(204);
   });
 });
 
 describe("what editors can do", () => {
-  it("manage the whole roster and every deck, but not people", async () => {
+  it("manage the roster, and decks for players without an account", async () => {
     const pod = await podWith("editor");
-    const sam = (await body<{ player: Player }>(await bea(`/pods/${pod.id}/players`, { method: "POST", json: { name: "Sam" } }), 201)).player;
-    const deck = (await body<{ deck: Deck }>(await bea(`/pods/${pod.id}/decks`, { method: "POST", json: { name: "Dragons", commander: "The Ur-Dragon", ownerId: sam.id } }), 201)).deck;
-    await body(await bea(`/pods/${pod.id}/decks/${deck.id}`, { method: "PUT", json: { name: "Dragons", commander: "The Ur-Dragon", ownerId: pod.playerId } }));
+    const make = async (name: string) =>
+      (await body<{ player: Player }>(await bea(`/pods/${pod.id}/players`, { method: "POST", json: { name } }), 201)).player;
+    const sam = await make("Sam");
+    const dan = await make("Dan");
+    const dragons = { name: "Dragons", commander: "The Ur-Dragon" };
+    const deck = (await body<{ deck: Deck }>(await bea(`/pods/${pod.id}/decks`, { method: "POST", json: { ...dragons, playerId: sam.id } }), 201)).deck;
+    expect(deck).toMatchObject({ ownerUserId: null, playerId: sam.id, ownerName: "Sam" });
+    await body(await bea(`/pods/${pod.id}/decks/${deck.id}`, { method: "PUT", json: { ...dragons, playerId: dan.id } }));
+
+    // Alex has an account, so his decks are his to add.
+    const toAlex = await bea(`/pods/${pod.id}/decks/${deck.id}`, { method: "PUT", json: { ...dragons, playerId: pod.playerId } });
+    expect(await body<ApiError>(toAlex, 400)).toEqual({ error: "Alex has an account, so they add their own decks from Me", field: "playerId" });
+    expect((await bea(`/pods/${pod.id}/decks`, { method: "POST", json: { ...dragons, playerId: pod.playerId } })).status).toBe(400);
+
     expect((await bea(`/pods/${pod.id}/decks/${deck.id}`, { method: "DELETE" })).status).toBe(204);
     expect((await bea(`/pods/${pod.id}/players/${sam.id}`, { method: "DELETE" })).status).toBe(204);
   });
@@ -269,14 +294,20 @@ describe("pods are kept apart", () => {
     expect((await bea(`/pods/${mine.id}/players/${samsPlayer}`)).status).toBe(404);
     expect((await bea(`/pods/${mine.id}/players/${samsPlayer}`, { method: "PUT", json: { name: "Hacked" } })).status).toBe(404);
     expect((await bea(`/pods/${mine.id}/players/${samsPlayer}/link`, { method: "POST" })).status).toBe(404);
-    const deck = await bea(`/pods/${mine.id}/decks`, { method: "POST", json: { name: "Sneaky", commander: "X", ownerId: samsPlayer } });
-    expect((await body<ApiError>(deck, 400)).field).toBe("ownerId");
+    const deck = await bea(`/pods/${mine.id}/decks`, { method: "POST", json: { name: "Sneaky", commander: "X", playerId: samsPlayer } });
+    expect((await body<ApiError>(deck, 400)).field).toBe("playerId");
 
-    const samsDeck = (await body<{ deck: Deck }>(await sam(`/pods/${theirs.id}/decks`, { method: "POST", json: { name: "Mine", commander: "Y", ownerId: samsPlayer } }), 201)).deck;
+    // Sam isn't in Bea's pod, so Sam's decks aren't either.
+    const samsDeck = (await body<{ deck: Deck }>(await sam("/me/decks", { method: "POST", json: { name: "Mine", commander: "Y" } }), 201)).deck;
     expect((await bea(`/pods/${mine.id}/decks/${samsDeck.id}`)).status).toBe(404);
     expect((await bea(`/pods/${mine.id}/decks/${samsDeck.id}`, { method: "DELETE" })).status).toBe(404);
-    const list = await body<{ decks: Deck[] }>(await bea(`/pods/${mine.id}/decks?ownerId=${samsPlayer}`));
-    expect(list.decks).toEqual([]);
+    const list = await body<{ decks: Deck[] }>(await bea(`/pods/${mine.id}/decks`));
+    expect(list.decks.some((d) => d.id === samsDeck.id)).toBe(false);
+    const game = await bea(`/pods/${mine.id}/games`, {
+      method: "POST",
+      json: { playedOn: "2026-12-20", seats: [{ playerId: mine.playerId, deckId: samsDeck.id }, { playerId: mine.playerId, deckId: samsDeck.id }] },
+    });
+    expect(game.status).toBe(400);
   });
 });
 
@@ -311,18 +342,55 @@ describe("claiming a pod with no owner", () => {
 });
 
 describe("your decks", () => {
-  it("lists your player's decks from every pod you're in, and nobody else's", async () => {
+  it("are yours in every pod you're in, and nobody else's", async () => {
     const a = await newPod(alex, "A pod");
     const b = await newPod(alex, "B pod");
-    const add = (podId: number, ownerId: number, name: string) =>
-      alex(`/pods/${podId}/decks`, { method: "POST", json: { ownerId, name, commander: "X" } });
-    await add(a.id, a.playerId!, "Elves");
-    await add(b.id, b.playerId!, "Zombies");
-    const sam = (await body<{ player: Player }>(await alex(`/pods/${a.id}/players`, { method: "POST", json: { name: "Sam" } }), 201)).player;
-    await add(a.id, sam.id, "Not mine");
-
-    const { decks } = await body<{ decks: (Deck & { podName: string })[] }>(await alex("/me/decks"));
-    expect(decks.map((d) => `${d.podName}/${d.name}`)).toEqual(["A pod/Elves", "B pod/Zombies"]);
+    const elves = (await body<{ deck: Deck }>(await alex("/me/decks", { method: "POST", json: { name: "Elves", commander: "X" } }), 201)).deck;
+    for (const pod of [a, b]) {
+      const decks = (await body<{ decks: Deck[] }>(await alex(`/pods/${pod.id}/decks?playerId=${pod.playerId}`))).decks;
+      expect(decks.map((d) => d.id)).toEqual([elves.id]);
+    }
+    expect((await body<{ decks: Deck[] }>(await alex("/me/decks"))).decks.map((d) => d.name)).toEqual(["Elves"]);
     expect((await body<{ decks: Deck[] }>(await bea("/me/decks"))).decks).toEqual([]);
+    const dupe = await alex("/me/decks", { method: "POST", json: { name: "Elves", commander: "Y" } });
+    expect(await body<ApiError>(dupe, 409)).toEqual({ error: "You already have a deck called Elves", field: "name" });
+  });
+
+  it("move to your account when you link to a player who had decks", async () => {
+    const pod = await podWith("member");
+    const player = (await body<{ player: Player }>(await alex(`/pods/${pod.id}/players`, { method: "POST", json: { name: "Bea" } }), 201)).player;
+    const add = (name: string) =>
+      alex(`/pods/${pod.id}/decks`, { method: "POST", json: { playerId: player.id, name, commander: "X" } });
+    await body(await add("Zombies"), 201);
+    await body(await add("Elves"), 201);
+    await body(await bea("/me/decks", { method: "POST", json: { name: "Elves", commander: "Y" } }), 201);
+
+    await body(await bea(`/pods/${pod.id}/players/${player.id}/link`, { method: "POST" }));
+    const mine = (await body<{ decks: Deck[] }>(await bea("/me/decks"))).decks.map((d) => d.name);
+    expect(mine).toEqual(["Elves", "Elves (Friday night)", "Zombies"]);
+
+    // Unlinking (or leaving) keeps them yours.
+    await body(await bea(`/pods/${pod.id}/players/${player.id}/link`, { method: "DELETE" }));
+    expect((await body<{ decks: Deck[] }>(await bea("/me/decks"))).decks.length).toBe(3);
+  });
+
+  it("stay in old games after their owner leaves the pod, which stay editable", async () => {
+    const pod = await podWith("member");
+    const bp = (await body<{ player: Player }>(await bea(`/pods/${pod.id}/players`, { method: "POST", json: { name: "Bea", me: true } }), 201)).player;
+    const hers = (await body<{ deck: Deck }>(await bea("/me/decks", { method: "POST", json: { name: "Zombies", commander: "X" } }), 201)).deck;
+    const his = (await body<{ deck: Deck }>(await alex("/me/decks", { method: "POST", json: { name: "Elves", commander: "X" } }), 201)).deck;
+    const seats = [{ playerId: pod.playerId, deckId: his.id }, { playerId: bp.id, deckId: hers.id }];
+    const { game } = await body<{ game: Game }>(await alex(`/pods/${pod.id}/games`, { method: "POST", json: { playedOn: "2026-12-20", seats } }), 201);
+    expect(game.seats.map((s) => [s.deckName, s.deckOwnerName, s.deckBorrowed])).toEqual([["Elves", "Alex", false], ["Zombies", "Bea", false]]);
+
+    expect((await bea(`/pods/${pod.id}/members/${bp.userId}`, { method: "DELETE" })).status).toBe(204);
+    expect((await body<{ decks: Deck[] }>(await alex(`/pods/${pod.id}/decks`))).decks.map((d) => d.name)).toEqual(["Elves"]);
+    expect((await body<{ deck: Deck }>(await alex(`/pods/${pod.id}/decks/${hers.id}`))).deck.name).toBe("Zombies");
+    const edited = await alex(`/pods/${pod.id}/games/${game.id}`, { method: "PUT", json: { playedOn: "2026-12-21", seats } });
+    expect((await body<{ game: Game }>(edited)).game.playedOn).toBe("2026-12-21");
+
+    // But it can't be picked for a new game.
+    const fresh = await alex(`/pods/${pod.id}/games`, { method: "POST", json: { playedOn: "2026-12-22", seats } });
+    expect((await body<ApiError>(fresh, 400)).error).toBe("One of those decks can't be played in this pod");
   });
 });

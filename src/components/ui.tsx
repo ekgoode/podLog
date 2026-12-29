@@ -152,9 +152,7 @@ const TABS = [
 
 /** Which tab a screen belongs to. */
 function tabFor(path: string): string {
-  if (path === "/me" || path === "/status") return "/me";
-  // A deck opened from Me stays under Me.
-  if (/^\/pods\/\d+\/decks\//.test(path) && new URLSearchParams(location.search).get("from") === "me") return "/me";
+  if (path === "/me" || path.startsWith("/me/") || path === "/status") return "/me";
   return "/pods";
 }
 

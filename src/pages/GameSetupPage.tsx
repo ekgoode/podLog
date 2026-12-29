@@ -52,7 +52,7 @@ export function GameSetupPage({ id }: { id?: number }) {
   const unseated = players?.filter((p) => !seats.some((s) => s.playerId === p.id)) ?? [];
 
   function addPlayer(playerId: number) {
-    const own = decks.filter((d) => d.ownerId === playerId);
+    const own = decks.filter((d) => d.playerId === playerId);
     setSeats((list) => [...list, { playerId, deckId: own.length === 1 ? own[0]!.id : null }]);
   }
 
@@ -152,8 +152,8 @@ export function GameSetupPage({ id }: { id?: number }) {
               <ol className="seat-list">
                 {seats.map((seat, i) => {
                   const player = byId.get(seat.playerId);
-                  const own = decks.filter((d) => d.ownerId === seat.playerId);
-                  const others = decks.filter((d) => d.ownerId !== seat.playerId);
+                  const own = decks.filter((d) => d.playerId === seat.playerId);
+                  const others = decks.filter((d) => d.playerId !== seat.playerId);
                   return (
                     <li key={seat.playerId} className="seat">
                       <div className="seat-head">
@@ -223,7 +223,7 @@ export function GameSetupPage({ id }: { id?: number }) {
             )}
             {decks.length === 0 && (
               <Notice kind="info">
-                Nobody has a deck yet. <Link to={pod.path("/decks/new")}>Add a deck</Link>
+                Nobody has a deck yet. <Link to="/me/decks/new">Add one of yours</Link>
               </Notice>
             )}
           </section>

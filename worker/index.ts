@@ -3,7 +3,8 @@ import { HttpError, json, parseId } from "./http";
 import { createDeck, deleteDeck, listDecks, showDeck, updateDeck } from "./routes/decks";
 import { createGame, deleteGame, listGames, showGame, updateGame } from "./routes/games";
 import { acceptInvite, createInvite, listInvites, previewInvite, revokeInvite } from "./routes/invites";
-import { getMe, getMyDecks, updateMe } from "./routes/me";
+import { getMe, updateMe } from "./routes/me";
+import { createMyDeck, deleteMyDeck, listMyDecks, showMyDeck, updateMyDeck } from "./routes/myDecks";
 import { listCommanders } from "./routes/commanders";
 import { configureScryfall } from "./scryfall";
 import { getMembers, removeMember, setMemberRole } from "./routes/members";
@@ -30,7 +31,15 @@ const id = (params: Params, key: string, what: string) => parseId(params[key], w
 const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
   ["status", { GET: open(getStatus) }],
   ["me", { GET: user(getMe), PUT: user(updateMe) }],
-  ["me/decks", { GET: user(getMyDecks) }],
+  ["me/decks", { GET: user(listMyDecks), POST: user(createMyDeck) }],
+  [
+    "me/decks/:deckId",
+    {
+      GET: user((c, p) => showMyDeck(c, id(p, "deckId", "Deck"))),
+      PUT: user((c, p) => updateMyDeck(c, id(p, "deckId", "Deck"))),
+      DELETE: user((c, p) => deleteMyDeck(c, id(p, "deckId", "Deck"))),
+    },
+  ],
   ["commanders", { GET: user(listCommanders) }],
   ["pods", { POST: user(createPod) }],
   ["claim", { POST: user(claimPod) }],

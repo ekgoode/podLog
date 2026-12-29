@@ -16,7 +16,8 @@ export function PlayerPage({ id }: { id: number }) {
   const player = data.state === "ready" ? data.data[0] : null;
   const decks = data.state === "ready" ? data.data[1] : [];
   const isMe = player !== null && player.id === pod.playerId;
-  const canEditDecks = pod.permissions.editDecksOf(id);
+  // Your own decks are added from Me; editors add decks for players without an account.
+  const addDeckPath = isMe ? "/me/decks/new" : player?.userId === null && pod.permissions.editPodDecks ? pod.path(`/decks/new?owner=${id}`) : null;
   const canRename = pod.permissions.editRoster || isMe;
 
   async function run(work: () => Promise<unknown>, after?: () => void) {
@@ -54,8 +55,8 @@ export function PlayerPage({ id }: { id: number }) {
       back={{ to: pod.path("/players"), label: "Players" }}
       action={
         player &&
-        canEditDecks && (
-          <button type="button" className="primary" onClick={() => navigate(pod.path(`/decks/new?owner=${id}`))}>
+        addDeckPath && (
+          <button type="button" className="primary" onClick={() => navigate(addDeckPath)}>
             Add deck
           </button>
         )
@@ -78,12 +79,20 @@ export function PlayerPage({ id }: { id: number }) {
           </p>
           <section aria-labelledby="decks-heading">
             <h2 id="decks-heading">Decks</h2>
+            {player.userId !== null && !isMe && (
+              <p className="hint">{player.name} has an account and adds their own decks.</p>
+            )}
             {decks.length === 0 ? (
-              <Empty>{player.name} has no decks yet.</Empty>
+              <Empty>{isMe ? "You have no decks yet." : `${player.name} has no decks yet.`}</Empty>
             ) : (
               <ul className="list">
                 {decks.map((d) => (
-                  <RowLink key={d.id} to={pod.path(`/decks/${d.id}`)} title={<DeckTitle deck={d} />} detail={commanderLine(d)} />
+                  <RowLink
+                    key={d.id}
+                    to={d.ownerUserId !== null && isMe ? `/me/decks/${d.id}` : pod.path(`/decks/${d.id}`)}
+                    title={<DeckTitle deck={d} />}
+                    detail={commanderLine(d)}
+                  />
                 ))}
               </ul>
             )}

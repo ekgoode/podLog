@@ -53,7 +53,7 @@ API and a D1 database (binding `DB`).
     (`Page` puts the screen's main action at the bottom, above the tab bar).
 - Navigation follows whose data it is. Two tabs: **Pods** (`/pods`, then
   `/pods/:podId` for a pod's home with its games, players & decks, and members)
-  and **Me** (`/me`: your name, your decks in every pod, sign out). Everything
+  and **Me** (`/me`: your name, your decks, sign out; `/me/decks/...` to edit them). Everything
   about one pod lives under `/pods/:podId/...`; the routes are in `podScreen` in
   `src/App.tsx`. Old addresses (`/games`, `/players`, `/pod`, `/decks`,
   `/account`) redirect to the new ones.
@@ -77,10 +77,27 @@ API and a D1 database (binding `DB`).
 - A `users` row is created on first sign-in (one per email). Pods have exactly one
   owner, plus editors and members (`shared/types.ts`: `can`, `ROLE_DESCRIPTIONS`):
   - owner: rename pod, invite links, roles, remove members, plus editor powers.
-  - editor: add/rename/delete any player, any deck; log, track, edit and delete games.
-  - member: sees everything; adds or links themselves; manages their own player's decks.
+  - editor: add/rename/delete any player; decks for players without an account;
+    log, track, edit and delete games.
+  - member: sees everything; adds or links themselves.
+  - Everyone manages their own decks from Me (`/api/me/decks`), whatever their role.
 - Pods you aren't in answer 404, not 403. Every player/deck query filters by the
-  pod; database triggers also stop players, decks and games from mixing across pods.
+  pod; database triggers also stop players, pod decks and games from mixing across pods.
+
+## Decks belong to people
+
+- A deck belongs to an account (`decks.owner_user_id`): added once from Me and
+  playable in every pod its owner is a member of. A player without an account
+  can have decks too (`owner_player_id`); those stay in that pod and editors
+  manage them. Every deck has exactly one of the two.
+- Linking a player to an account moves the player's decks to the account
+  (trigger `players_link_moves_decks`; a clashing name gets the pod's name
+  added). Unlinking or leaving keeps them with the account.
+- Seen from a pod (`worker/deckSql.ts`, `POD_DECKS`), each deck has `playerId`
+  (the player it belongs to in that pod, if any) and `ownerName` (that player's
+  name). Games can use any deck in that list. A deck whose owner has left stays
+  in their old games, which stay editable, but can't be picked for new ones.
+  The Worker checks that, not the database (it can't tell an old seat from a new one).
 - Invite links carry a random token; only its SHA-256 is stored. Claim codes (for
   pods with no owner) are printed by the deploy and also stored only as a hash.
 - Permission rules live in the Worker. The app hides buttons with the same `can`
@@ -92,17 +109,20 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 4xx status; the app shows `error` next to the matching form field.
 
 - `GET /api/status` (no sign-in needed)
-- `GET|PUT /api/me`, `GET /api/me/decks` (your player's decks in each of your
-  pods), `POST /api/pods`, `POST /api/claim`
+- `GET|PUT /api/me`, `POST /api/pods`, `POST /api/claim`
+- `GET|POST /api/me/decks`, `GET|PUT|DELETE /api/me/decks/:id`: your own decks.
 - `GET /api/invites/:token`, `POST /api/invites/:token/accept`
 - `GET|PUT /api/pods/:podId`, `GET /api/pods/:podId/members`,
   `PUT|DELETE /api/pods/:podId/members/:userId`,
   `GET|POST /api/pods/:podId/invites`, `DELETE /api/pods/:podId/invites/:id`
 - `GET|POST /api/pods/:podId/players`, `GET|PUT|DELETE .../players/:id`,
   `POST|DELETE .../players/:id/link` (link yourself / unlink)
-- `GET|POST /api/pods/:podId/decks` (`?ownerId=` to filter), `GET|PUT|DELETE .../decks/:id`.
-  Leave `source` out and the server works it out from `url` (Moxfield, Archidekt
-  or manual).
+- `GET /api/pods/:podId/decks` (`?playerId=` to filter): decks playable in the
+  pod. `POST` there, and `PUT|DELETE .../decks/:id`, are for decks of players
+  without an account (editors only, with `playerId`). `GET .../decks/:id` shows
+  any deck the pod can see, including ones played in its games.
+  For any deck, leave `source` out and the server works it out from `url`
+  (Moxfield, Archidekt or manual).
 - `GET /api/commanders?q=lath[&partner=1]`: commander suggestions while typing
   (`partner=1` also suggests backgrounds). `available: false` when Scryfall can't
   be reached.

@@ -40,11 +40,16 @@ export async function addPlayer(name: string, podId?: number): Promise<number> {
   return row!.id;
 }
 
-export async function addDeck(ownerId: number, name = "Deck", commander = "Atraxa, Praetors' Voice"): Promise<number> {
+/**
+ * Adds a deck for a player: to the player's account if they have one, or to
+ * the player in their pod if not.
+ */
+export async function addDeck(playerId: number, name = "Deck", commander = "Atraxa, Praetors' Voice"): Promise<number> {
   const row = await env.DB.prepare(
-    "INSERT INTO decks (owner_id, name, commander) VALUES (?, ?, ?) RETURNING id",
+    `INSERT INTO decks (owner_user_id, owner_player_id, name, commander)
+     SELECT user_id, CASE WHEN user_id IS NULL THEN id END, ?, ? FROM players WHERE id = ? RETURNING id`,
   )
-    .bind(ownerId, name, commander)
+    .bind(name, commander, playerId)
     .first<{ id: number }>();
   return row!.id;
 }

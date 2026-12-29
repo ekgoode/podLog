@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import type { CommanderSuggestions, Deck, Game, MyDeck } from "../shared/types";
+import type { CommanderSuggestions, Deck, Game } from "../shared/types";
 import { checkUncheckedDecks } from "../worker/deckColors";
 import { scryfall } from "./fakeScryfall";
 import { addDeck, addPlayer, addPod, addUser } from "./helpers";
@@ -25,8 +25,9 @@ async function setup() {
   return { userId, podId, playerId };
 }
 
-const saveDeck = (podId: number, json: Record<string, unknown>, id?: number) =>
-  call(`/pods/${podId}/decks${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", json });
+/** Alex's own decks (Alex has an account and is linked to a player). */
+const saveDeck = (_podId: number, { ownerId: _owner, ...json }: Record<string, unknown>, id?: number) =>
+  call(`/me/decks${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", json });
 
 describe("commander suggestions", () => {
   it("suggests commanders by name with their colors, and backgrounds only for partners", async () => {
@@ -127,7 +128,7 @@ describe("older decks", () => {
     const offline = await addDeck(playerId, "Mystery", "C"); // the fake can't answer for it
 
     await checkUncheckedDecks(env.DB, [good, typo, offline]);
-    const { decks } = (await (await call("/me/decks")).json()) as { decks: MyDeck[] };
+    const { decks } = (await (await call("/me/decks")).json()) as { decks: Deck[] };
     const by = Object.fromEntries(decks.map((d) => [d.name, d]));
     expect(by.Elves).toMatchObject({ commander: "Lathril, Blade of the Elves", colorIdentity: "BG", commanderStatus: "ok" });
     expect(by.Typo).toMatchObject({ commander: "Lathrill", colorIdentity: null, commanderStatus: "not_found" });
@@ -165,12 +166,12 @@ describe("older decks", () => {
   });
 
   it("the database refuses colors without a checked commander", async () => {
-    const { playerId } = await setup();
+    const { userId } = await setup();
     await expect(
-      env.DB.prepare("INSERT INTO decks (owner_id, name, commander, color_identity) VALUES (?, 'X', 'Y', 'G')").bind(playerId).run(),
+      env.DB.prepare("INSERT INTO decks (owner_user_id, name, commander, color_identity) VALUES (?, 'X', 'Y', 'G')").bind(userId).run(),
     ).rejects.toThrow(/checked commander/);
     await expect(
-      env.DB.prepare("INSERT INTO decks (owner_id, name, commander, color_identity, commander_status) VALUES (?, 'X', 'Y', 'GX', 'ok')").bind(playerId).run(),
+      env.DB.prepare("INSERT INTO decks (owner_user_id, name, commander, color_identity, commander_status) VALUES (?, 'X', 'Y', 'GX', 'ok')").bind(userId).run(),
     ).rejects.toThrow(/CHECK/);
   });
 });

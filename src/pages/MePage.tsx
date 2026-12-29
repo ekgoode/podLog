@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import type { Environment } from "../../shared/status";
-import { LIMITS, type MyDeck } from "../../shared/types";
+import { LIMITS, type Deck } from "../../shared/types";
 import { DEV_USER_KEY, SIGN_OUT_URL, api, errorMessage } from "../api";
 import { Empty, Field, Loading, Notice, Page, RowLink } from "../components/ui";
 import { Link } from "../router";
-import { podPath, useSession } from "../session";
+import { useSession } from "../session";
 import { useLoad } from "../useLoad";
 import { DeckTitle, commanderLine } from "./deckText";
 
@@ -119,50 +119,22 @@ function DevUserSwitcher({ email }: { email: string }) {
   );
 }
 
-/**
- * Decks belong to your player in a pod, so they're grouped by pod. Each pod
- * where you're on the roster gets its own "Add a deck" link.
- */
-function MyDecks({ decks }: { decks: MyDeck[] }) {
-  const { pods } = useSession();
-  const linked = pods.filter((p) => p.playerId !== null);
-
-  if (linked.length === 0) {
-    return (
-      <Empty>
-        Your decks live with your player in a pod. {pods.length === 0 ? "Join or start a pod first." : "Link yourself to a player in your pod first."}
-        {pods.length > 0 && (
-          <>
-            {" "}
-            <Link to={podPath(pods[0]!.id, "/me")}>Which player are you?</Link>
-          </>
-        )}
-      </Empty>
-    );
-  }
-
+/** Your decks, which you can play in all your pods. */
+function MyDecks({ decks }: { decks: Deck[] }) {
   return (
     <div className="stack">
-      {linked.map((pod) => {
-        const mine = decks.filter((d) => d.podId === pod.id);
-        return (
-          <div key={pod.id} className="stack">
-            {linked.length > 1 && <p className="eyebrow">{pod.name}</p>}
-            {mine.length > 0 ? (
-              <ul className="list">
-                {mine.map((d) => (
-                  <RowLink key={d.id} to={podPath(pod.id, `/decks/${d.id}?from=me`)} title={<DeckTitle deck={d} />} detail={commanderLine(d)} />
-                ))}
-              </ul>
-            ) : (
-              <Empty>No decks yet.</Empty>
-            )}
-            <Link to={podPath(pod.id, `/decks/new?owner=${pod.playerId}&from=me`)} className="button secondary">
-              Add a deck{linked.length > 1 ? ` in ${pod.name}` : ""}
-            </Link>
-          </div>
-        );
-      })}
+      {decks.length > 0 ? (
+        <ul className="list">
+          {decks.map((d) => (
+            <RowLink key={d.id} to={`/me/decks/${d.id}`} title={<DeckTitle deck={d} />} detail={commanderLine(d)} />
+          ))}
+        </ul>
+      ) : (
+        <Empty>No decks yet. Add them once here and play them in all your pods.</Empty>
+      )}
+      <Link to="/me/decks/new" className="button secondary">
+        Add a deck
+      </Link>
     </div>
   );
 }

@@ -24,8 +24,8 @@ export type AssignableRole = Exclude<Role, "owner">;
 export const ROLE_LABELS: Record<Role, string> = { owner: "Owner", editor: "Editor", member: "Member" };
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   owner: "Runs the pod: invites people, sets roles, plus everything editors can do.",
-  editor: "Adds and edits players, decks and games for the whole pod.",
-  member: "Sees everything, and manages their own player and decks.",
+  editor: "Adds and edits players and games for the whole pod, and decks for players without an account.",
+  member: "Sees everything, and manages their own player.",
 };
 
 const RANK: Record<Role, number> = { member: 1, editor: 2, owner: 3 };
@@ -39,8 +39,8 @@ export const can = {
   managePod: (role: Role) => role === "owner",
   /** Add, rename and delete any player; link or unlink anyone. */
   editRoster: (role: Role) => atLeast(role, "editor"),
-  /** Add, edit and delete any deck. Members can still edit their own player's decks. */
-  editAllDecks: (role: Role) => atLeast(role, "editor"),
+  /** Add, edit and delete decks of players with no account. Everyone manages their own decks from Me. */
+  editPodDecks: (role: Role) => atLeast(role, "editor"),
   /** Log, track, edit and delete games. */
   editGames: (role: Role) => atLeast(role, "editor"),
 };
@@ -122,10 +122,12 @@ export interface Player {
   linkedName: string | null;
 }
 
+/**
+ * A deck belongs to an account (you add it once and play it in all your pods)
+ * or, for a player with no account, to that player in one pod.
+ */
 export interface Deck {
   id: number;
-  ownerId: number;
-  ownerName: string;
   name: string;
   commander: string;
   partnerCommander: string | null;
@@ -135,6 +137,16 @@ export interface Deck {
   colorIdentity: string | null;
   /** "ok": the commander names are real commanders. "not_found": they aren't. null: not checked yet. */
   commanderStatus: CommanderStatus;
+  /** The account the deck belongs to, or null for a deck of a player with no account. */
+  ownerUserId: number | null;
+  /**
+   * The player in the pod being looked at whose deck this is: the owning
+   * player, or the player linked to the owning account. null outside a pod, or
+   * if the owner has no player in it.
+   */
+  playerId: number | null;
+  /** The owner's name in the pod being looked at (their display name outside one). */
+  ownerName: string;
 }
 
 export type CommanderStatus = "ok" | "not_found" | null;
@@ -162,12 +174,6 @@ export interface CommanderSuggestions {
   available: boolean;
 }
 
-/** One of your own decks, from any pod you're linked to a player in. */
-export interface MyDeck extends Deck {
-  podId: number;
-  podName: string;
-}
-
 export interface PlayerInput {
   name: string;
   /** Link the new player to your own account. The only way members can add a player. */
@@ -175,13 +181,17 @@ export interface PlayerInput {
 }
 
 export interface DeckInput {
-  ownerId: number;
   name: string;
   commander: string;
   partnerCommander?: string | null;
   /** Leave out to have the server work it out from the link. */
   source?: DeckSource;
   url?: string | null;
+}
+
+/** A deck for a player with no account, added in their pod. */
+export interface PodDeckInput extends DeckInput {
+  playerId: number;
 }
 
 // ---------------------------------------------------------------- games
@@ -214,8 +224,10 @@ export interface GameSeat {
   partnerCommander: string | null;
   /** The deck's colors, as on Deck. */
   colorIdentity: string | null;
-  /** The deck belongs to someone else (a borrowed deck). */
+  /** Whose deck it is (the player's own name unless borrowed). */
   deckOwnerName: string;
+  /** The deck belongs to someone else. */
+  deckBorrowed: boolean;
   knockedOutTurn: number | null;
   knockedOutById: number | null;
   won: boolean;
