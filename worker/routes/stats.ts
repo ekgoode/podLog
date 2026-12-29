@@ -1,5 +1,7 @@
 import {
   COLORS,
+  gameBracket,
+  type Bracket,
   type ColorCounts,
   type MonthStats,
   type MyStats,
@@ -55,14 +57,16 @@ interface MySeatRow {
   playedOn: string;
   result: "win" | "draw";
   won: number;
-  seats: number;
   knockedOutTurn: number | null;
   knockedOutById: number | null;
   knockedOutByName: string | null;
   knockedOutByUserId: number | null;
   knockedOutByUserName: string | null;
+  deckId: number;
   deckName: string;
+  deckOwnerName: string;
   colorIdentity: string | null;
+  deckBrackets: string;
 }
 
 /** GET /api/me/stats: your games in every pod, as whichever player is linked to you there. */
@@ -72,10 +76,12 @@ export async function getMyStats(ctx: Ctx): Promise<Response> {
     .prepare(
       `SELECT g.id AS gameId, g.pod_id AS podId, pd.name AS podName, g.played_on AS playedOn,
               g.result, gp.won,
-              (SELECT COUNT(*) FROM game_players x WHERE x.game_id = g.id) AS seats,
               gp.knocked_out_turn AS knockedOutTurn, gp.knocked_out_by_player_id AS knockedOutById,
               ko.name AS knockedOutByName, ko.user_id AS knockedOutByUserId, kou.display_name AS knockedOutByUserName,
-              d.name AS deckName, d.color_identity AS colorIdentity
+              d.id AS deckId, d.name AS deckName, d.color_identity AS colorIdentity,
+              COALESCE(op.name, du.display_name) AS deckOwnerName,
+              (SELECT json_group_array(xd.bracket) FROM game_players x JOIN decks xd ON xd.id = x.deck_id
+               WHERE x.game_id = g.id) AS deckBrackets
        FROM game_players gp
        JOIN players me ON me.id = gp.player_id AND me.user_id = ?1
        JOIN games g ON g.id = gp.game_id AND g.status = 'finished'
@@ -83,6 +89,8 @@ export async function getMyStats(ctx: Ctx): Promise<Response> {
        JOIN decks d ON d.id = gp.deck_id
        LEFT JOIN players ko ON ko.id = gp.knocked_out_by_player_id
        LEFT JOIN users kou ON kou.id = ko.user_id
+       LEFT JOIN players op ON op.id = d.owner_player_id
+       LEFT JOIN users du ON du.id = d.owner_user_id
        WHERE ?2 IS NULL OR g.played_on >= ?2
        ORDER BY g.played_on DESC, g.id DESC`,
     )
@@ -99,6 +107,7 @@ export async function getMyStats(ctx: Ctx): Promise<Response> {
     result: r.won ? "won" : r.result === "draw" ? "draw" : r.knockedOutTurn !== null ? "out" : "lost",
     knockedOutTurn: r.knockedOutTurn,
     knockedOutByName: r.knockedOutByName,
+    bracket: gameBracket(JSON.parse(r.deckBrackets) as (Bracket | null)[]),
   }));
 
   const byMonth = new Map<string, MonthStats>();
@@ -137,14 +146,36 @@ export async function getMyStats(ctx: Ctx): Promise<Response> {
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(({ name, pods, knockouts }) => ({ name, pods: pods.sort((a, b) => a.name.localeCompare(b.name)), knockouts }));
 
+  const byColor = Object.fromEntries([...COLORS, "C"].map((c) => [c, { games: 0, wins: 0 }])) as MyStats["byColor"];
+  const byIdentity = new Map<string, { colorIdentity: string; games: number; wins: number }>();
+  const decks = new Map<number, Standing>();
+  for (const r of rows) {
+    if (r.colorIdentity !== null) {
+      for (const c of r.colorIdentity === "" ? ["C" as const] : COLORS.filter((c) => r.colorIdentity!.includes(c))) {
+        byColor[c].games++;
+        byColor[c].wins += r.won;
+      }
+      let e = byIdentity.get(r.colorIdentity);
+      if (!e) byIdentity.set(r.colorIdentity, (e = { colorIdentity: r.colorIdentity, games: 0, wins: 0 }));
+      e.games++;
+      e.wins += r.won;
+    }
+    let d = decks.get(r.deckId);
+    if (!d) decks.set(r.deckId, (d = { id: r.deckId, name: r.deckName, detail: r.deckOwnerName, colorIdentity: r.colorIdentity, games: 0, wins: 0 }));
+    d.games++;
+    d.wins += r.won;
+  }
+
   const stats: MyStats = {
     games: rows.length,
     wins: rows.reduce((n, r) => n + r.won, 0),
     draws: rows.filter((r) => r.result === "draw").length,
-    fairShare: rows.length ? rows.reduce((n, r) => n + 1 / r.seats, 0) / rows.length : null,
     recent,
     months,
     nemeses,
+    byColor,
+    byIdentity: [...byIdentity.values()],
+    decks: [...decks.values()],
   };
   return json({ stats });
 }
@@ -208,11 +239,9 @@ export async function getPodStats(ctx: PodCtx): Promise<Response> {
     s.wins += won;
   };
   const players = new Map<string | number, Standing>();
-  const decks = new Map<string | number, Standing>();
   const commanders = new Map<string | number, Standing>();
   for (const s of seatRows) {
     tally(players, s.playerId, () => ({ id: s.playerId, name: s.playerName }), s.won);
-    tally(decks, s.deckId, () => ({ id: s.deckId, name: s.deckName, detail: s.ownerName, colorIdentity: s.colorIdentity }), s.won);
     const name = s.partnerCommander ? `${s.commander} & ${s.partnerCommander}` : s.commander;
     tally(commanders, name.toLowerCase(), () => ({ id: commanders.size + 1, name, colorIdentity: s.colorIdentity }), s.won);
   }
@@ -247,7 +276,6 @@ export async function getPodStats(ctx: PodCtx): Promise<Response> {
             games: perMonth.get(month) ?? 0,
           })),
     players: [...players.values()],
-    decks: [...decks.values()],
     commanders: [...commanders.values()],
   };
   return json({ stats });

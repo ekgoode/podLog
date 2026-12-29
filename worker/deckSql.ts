@@ -4,7 +4,7 @@
  */
 export const DECK_COLUMNS = `
   d.id, d.name, d.commander, d.partner_commander AS partnerCommander, d.source, d.url,
-  d.color_identity AS colorIdentity, d.commander_status AS commanderStatus,
+  d.color_identity AS colorIdentity, d.commander_status AS commanderStatus, d.bracket,
   d.owner_user_id AS ownerUserId`;
 
 /**

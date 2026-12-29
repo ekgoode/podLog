@@ -87,8 +87,8 @@ export async function createDeck(ctx: PodCtx): Promise<Response> {
     const row = await ctx.db
       .prepare(
         `INSERT INTO decks (owner_player_id, name, commander, partner_commander, source, url,
-                            color_identity, commander_status, commander_checked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) RETURNING id`,
+                            color_identity, commander_status, bracket, commander_checked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) RETURNING id`,
       )
       .bind(input.playerId, ...deckValues(input, checked))
       .first<{ id: number }>();
@@ -109,7 +109,7 @@ export async function updateDeck(ctx: PodCtx, id: number): Promise<Response> {
     await ctx.db
       .prepare(
         `UPDATE decks SET owner_player_id = ?, name = ?, commander = ?, partner_commander = ?, source = ?, url = ?,
-           color_identity = ?, commander_status = ?, commander_checked_at = datetime('now')
+           color_identity = ?, commander_status = ?, bracket = ?, commander_checked_at = datetime('now')
          WHERE id = ?`,
       )
       .bind(input.playerId, ...deckValues(input, checked), id)
@@ -141,12 +141,21 @@ export async function recheck(
   return checkDeckCommanders(input.commander, partner);
 }
 
-/** name, commander, partner, source, url, colors, status: in that order. */
+/** name, commander, partner, source, url, colors, status, bracket: in that order. */
 export function deckValues(
-  input: { name: string; source: string; url?: string | null },
+  input: { name: string; source: string; url?: string | null; bracket?: string | null },
   checked: CheckedCommanders,
-): [string, string, string | null, string, string | null, string | null, string | null] {
-  return [input.name, checked.commander, checked.partnerCommander, input.source, input.url ?? null, checked.colorIdentity, checked.commanderStatus];
+): [string, string, string | null, string, string | null, string | null, string | null, string | null] {
+  return [
+    input.name,
+    checked.commander,
+    checked.partnerCommander,
+    input.source,
+    input.url ?? null,
+    checked.colorIdentity,
+    checked.commanderStatus,
+    input.bracket ?? null,
+  ];
 }
 
 /** Deletes a deck that hasn't been played. */

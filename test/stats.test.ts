@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Deck, GameInput, MyStats, Player, PodStats, PodSummary } from "../shared/types";
-import { rankStandings, rangeStart } from "../shared/types";
+import { gameBracket, rankStandings, rangeStart, type GameSummary } from "../shared/types";
 
 function as(email: string) {
   return (path: string, init: { method?: string; json?: unknown } = {}) =>
@@ -92,7 +92,9 @@ describe("my stats", () => {
   it("counts finished games in every pod, with recent games, months and nemesis", async () => {
     const { stats } = await body<{ stats: MyStats }>(await alex("/me/stats"));
     expect(stats).toMatchObject({ games: 4, wins: 1, draws: 1 });
-    expect(stats.fairShare).toBeCloseTo(1 / 3);
+    expect(stats.byColor).toMatchObject({ B: { games: 4, wins: 1 }, G: { games: 4, wins: 1 }, W: { games: 0, wins: 0 } });
+    expect(stats.byIdentity).toEqual([{ colorIdentity: "BG", games: 4, wins: 1 }]);
+    expect(stats.decks).toEqual([{ id: expect.any(Number), name: "Elves", detail: "Alex", colorIdentity: "BG", games: 4, wins: 1 }]);
     expect(stats.recent.map((g) => [g.playedOn, g.podName, g.deckName, g.colorIdentity, g.result, g.knockedOutTurn, g.knockedOutByName])).toEqual([
       ["2026-12-10", "Work", "Elves", "BG", "out", 4, "Beatrice"],
       ["2026-12-02", "Thursday", "Elves", "BG", "draw", null, null],
@@ -132,7 +134,7 @@ describe("my stats", () => {
       ["Sam", 1, ["Thursday"]],
     ]);
     const none = await body<{ stats: MyStats }>(await alex("/me/stats?from=2026-12-11"));
-    expect(none.stats).toMatchObject({ games: 0, wins: 0, fairShare: null, recent: [], months: [], nemeses: [] });
+    expect(none.stats).toMatchObject({ games: 0, wins: 0, recent: [], months: [], nemeses: [], byIdentity: [], decks: [] });
   });
 
   it("refuses a bad date", async () => {
@@ -157,7 +159,6 @@ describe("pod stats", () => {
     ]);
     const byName = (list: PodStats["players"]) => Object.fromEntries(list.map((s) => [s.name, [s.games, s.wins]]));
     expect(byName(stats.players)).toEqual({ Alex: [3, 1], Bea: [3, 0], Sam: [3, 1] });
-    expect(stats.decks.find((d) => d.name === "Zombies")).toMatchObject({ detail: "Bea", colorIdentity: "UB", games: 3, wins: 0 });
     expect(byName(stats.commanders)).toEqual({
       "Lathril, Blade of the Elves": [3, 1],
       "Wilhelt, the Rotcleaver": [3, 0],
@@ -194,5 +195,40 @@ describe("stats helpers", () => {
     expect(rangeStart("all", today)).toBeNull();
     expect(rangeStart("year", today)).toBe("2026-01-01");
     expect(rangeStart("90d", today)).toBe("2026-10-01");
+  });
+});
+
+describe("brackets", () => {
+  it("takes the most common deck bracket, or the rounded-down average of a tie", () => {
+    expect(gameBracket([])).toBeNull();
+    expect(gameBracket([null, null])).toBeNull();
+    expect(gameBracket(["3", "3", "4"])).toBe("3");
+    expect(gameBracket(["2", null, "2", "4"])).toBe("2");
+    expect(gameBracket(["2", "4"])).toBe("3");
+    expect(gameBracket(["2", "3"])).toBe("2");
+    expect(gameBracket(["4", "cedh"])).toBe("5");
+    expect(gameBracket(["cedh", "cedh", "1"])).toBe("cedh");
+  });
+
+  it("saves a deck's bracket and works out each game's", async () => {
+    const elves = (await body<{ decks: Deck[] }>(await alex("/me/decks"))).decks[0]!;
+    expect(elves.bracket).toBeNull();
+    const save = (bracket: unknown) =>
+      alex(`/me/decks/${elves.id}`, { method: "PUT", json: { name: elves.name, commander: elves.commander, bracket } });
+    expect(await body<{ error: string; field: string }>(await save("7"), 400)).toMatchObject({ field: "bracket" });
+    expect((await body<{ deck: Deck }>(await save("4"))).deck.bracket).toBe("4");
+    await body(await bea("/me/decks/" + (await body<{ decks: Deck[] }>(await bea("/me/decks"))).decks[0]!.id, {
+      method: "PUT",
+      json: { name: "Zombies", commander: "Wilhelt, the Rotcleaver", bracket: "cedh" },
+    }));
+    // Thursday games: Elves 4, Zombies cEDH, Karn none -> tied -> (4 + 6) / 2 = 5.
+    const { games } = await body<{ games: GameSummary[] }>(await alex(`/pods/${thursday.id}/games`));
+    const full = games.find((g) => g.playedOn === "2026-12-02")!;
+    expect(full.bracket).toBe("5");
+    // The in-progress game has only Elves and Karn.
+    expect(games.find((g) => g.playedOn === "2026-12-03")!.bracket).toBe("4");
+    expect((await body<{ game: { bracket: string } }>(await alex(`/pods/${thursday.id}/games/${full.id}`))).game.bracket).toBe("5");
+    const { stats } = await body<{ stats: MyStats }>(await alex("/me/stats"));
+    expect(stats.recent[1]).toMatchObject({ playedOn: "2026-12-02", bracket: "5" });
   });
 });

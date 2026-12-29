@@ -1,4 +1,6 @@
 import {
+  BRACKETS,
+  type Bracket,
   DECK_SOURCES,
   LIMITS,
   detectDeckSource,
@@ -108,7 +110,16 @@ export function validateDeck(body: Record<string, unknown>): DeckInput & { sourc
     }
   }
 
-  return { name, commander, partnerCommander, source, url };
+  const rawBracket = body.bracket;
+  let bracket: Bracket | null = null;
+  if (rawBracket !== undefined && rawBracket !== null && rawBracket !== "") {
+    if (typeof rawBracket !== "string" || !(BRACKETS as readonly string[]).includes(rawBracket)) {
+      throw new HttpError(400, "Bracket must be 1 to 5, or cEDH", "bracket");
+    }
+    bracket = rawBracket as Bracket;
+  }
+
+  return { name, commander, partnerCommander, source, url, bracket };
 }
 
 function label(source: Exclude<DeckSource, "manual">): string {

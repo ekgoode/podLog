@@ -82,7 +82,7 @@ describe("games API", () => {
 
     const list = (await body<{ games: GameSummary[] }>(await alex(`/pods/${pod.id}/games`))).games;
     expect(list).toEqual([
-      { id: game.id, playedOn: "2026-12-20", status: "finished", result: "win", winType: "Combat damage", turns: 9, winnerName: "Alex", playerNames: ["Alex", "Bea", "Sam"] },
+      { id: game.id, playedOn: "2026-12-20", status: "finished", result: "win", winType: "Combat damage", turns: 9, winnerName: "Alex", playerNames: ["Alex", "Bea", "Sam"], bracket: null },
     ]);
   });
 

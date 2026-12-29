@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { LIMITS, combineColors, detectDeckSource, type Deck, type DeckInput, type Player } from "../../shared/types";
+import { BRACKETS, LIMITS, combineColors, detectDeckSource, type Bracket, type Deck, type DeckInput, type Player } from "../../shared/types";
 import { ApiRequestError, api, errorMessage } from "../api";
 import { ColorPips, CommanderField, colorsLabel } from "../components/commander";
 import { Field, Loading, Notice, Page } from "../components/ui";
@@ -12,12 +12,20 @@ interface Form {
   commander: string;
   partnerCommander: string;
   url: string;
+  /** "" for not set. */
+  bracket: Bracket | "";
 }
 
-const EMPTY: Form = { name: "", commander: "", partnerCommander: "", url: "" };
+const EMPTY: Form = { name: "", commander: "", partnerCommander: "", url: "", bracket: "" };
 
 function formFor(deck: Deck): Form {
-  return { name: deck.name, commander: deck.commander, partnerCommander: deck.partnerCommander ?? "", url: deck.url ?? "" };
+  return {
+    name: deck.name,
+    commander: deck.commander,
+    partnerCommander: deck.partnerCommander ?? "",
+    url: deck.url ?? "",
+    bracket: deck.bracket ?? "",
+  };
 }
 
 type Saved = Pick<Deck, "commander" | "partnerCommander" | "colorIdentity" | "commanderStatus">;
@@ -76,6 +84,7 @@ function DeckEditor({
         commander: form.commander,
         partnerCommander: showPartner ? form.partnerCommander : null,
         url: form.url,
+        bracket: form.bracket || null,
       });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
@@ -200,6 +209,28 @@ function DeckEditor({
           }
           error={fieldError("url")}
         />
+
+        <fieldset className="bracket-field" aria-describedby={`${formId}-bracket-hint`}>
+          <legend>Bracket (optional)</legend>
+          <div className="bracket-options">
+            {(["", ...BRACKETS] as const).map((b) => (
+              <label key={b || "none"} className="bracket-option">
+                <input
+                  type="radio"
+                  name={`${formId}-bracket`}
+                  value={b}
+                  checked={form.bracket === b}
+                  onChange={() => set("bracket", b)}
+                />
+                <span>{b === "" ? "Not set" : b === "cedh" ? "cEDH" : b}</span>
+              </label>
+            ))}
+          </div>
+          <p id={`${formId}-bracket-hint`} className="hint">
+            A game's bracket is the most common bracket among its decks.
+          </p>
+          {fieldError("bracket") && <p className="field-error">{fieldError("bracket")}</p>}
+        </fieldset>
       </fieldset>
       {error && !error.field && <Notice>{error.message}</Notice>}
 

@@ -153,6 +153,16 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 - Older decks that don't match are marked `not_found` ("Check commander name" in
   the app) and must get a real commander on their next save.
 
+## Brackets
+
+- A deck can have a bracket (`decks.bracket`): '1' to '5' or 'cedh', NULL when
+  not set. Its owner (or an editor, for decks of players without an account)
+  sets it on the deck form.
+- A game's bracket isn't stored. `gameBracket` in `shared/types.ts` works it
+  out whenever a game is read: the most common bracket among its decks (decks
+  without one are left out); on a tie, the average of the tied ones rounded
+  down, with cEDH counted as 6. So it follows later changes to deck brackets.
+
 ## Stats (Data tab)
 
 - Only finished games count. A draw is a game played but not a win.
@@ -161,6 +171,8 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 - Nemesis: whoever knocked you out most often in the range. Players linked to
   one account count as one person across pods (named as in their latest
   knock-out); ties are all listed.
+- My stats: win rate by color (decks that include each color, or exact color
+  combinations) and by deck. Pod stats: players and commanders (no deck board).
 - Players, decks and commanders are ranked by win rate once they have 3 games
   (`MIN_RANKED_GAMES`, `rankStandings` in `shared/types.ts`); the rest are
   listed as "not enough games yet".

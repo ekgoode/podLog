@@ -3,6 +3,7 @@ import {
   COLORS,
   COLOR_NAMES,
   STATS_RANGES,
+  bracketLabel,
   rangeStart,
   rankStandings,
   winRate,
@@ -16,7 +17,7 @@ import {
 } from "../../shared/types";
 import { api, errorMessage } from "../api";
 import { ColumnChart, MeterList, Stat, monthLong, monthShort, percent } from "../components/charts";
-import { ColorPips, WithPips } from "../components/commander";
+import { ColorPips, WithPips, colorsLabel } from "../components/commander";
 import { Empty, Loading, Notice, Page, RowLink } from "../components/ui";
 import { Link, navigate } from "../router";
 import { podPath, useSession } from "../session";
@@ -149,13 +150,15 @@ function NoGames({ mine, linked = true }: { mine?: boolean; linked?: boolean }) 
 }
 
 function MyStatsView({ stats }: { stats: MyStats }) {
+  const { user } = useSession();
+  // Only borrowed decks say whose they are.
+  const deckStandings = stats.decks.map((d) => ({ ...d, detail: d.detail === user.displayName ? undefined : `${d.detail}'s deck` }));
   return (
     <>
       <section className="card stat-row" aria-label="Headline numbers">
         <Stat hero label="Win rate" value={percent(winRate(stats))} detail={`${plural(stats.wins, "win")} in ${plural(stats.games, "game")}`} />
         <Stat label="Games" value={String(stats.games)} />
         <Stat label="Draws" value={String(stats.draws)} />
-        <Stat label="Fair share" value={percent(stats.fairShare)} detail="If everyone were even" />
       </section>
 
       <NemesisCard nemeses={stats.nemeses} />
@@ -172,6 +175,7 @@ function MyStatsView({ stats }: { stats: MyStats }) {
                 <>
                   {shortDate(g.playedOn)} · {g.podName} ·{" "}
                   <WithPips colors={g.colorIdentity}>{g.deckName}</WithPips>
+                  {g.bracket && ` · ${bracketLabel(g.bracket)}`}
                 </>
               }
             />
@@ -208,10 +212,9 @@ function MyStatsView({ stats }: { stats: MyStats }) {
         </ul>
       </section>
 
-      <section aria-labelledby="colors-heading">
-        <h2 id="colors-heading">Colors you played</h2>
-        <ColorMeters months={stats.months} games={stats.games} />
-      </section>
+      <ColorWinRates stats={stats} />
+
+      <Leaderboard title="Win rate by deck" label="Your decks by win rate" standings={deckStandings} />
     </>
   );
 }
@@ -275,23 +278,55 @@ function ColorLine({ colors }: { colors: ColorCounts }) {
   );
 }
 
-function ColorMeters({ months, games }: { months: MyStats["months"]; games: number }) {
-  const total: ColorCounts = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0, unknown: 0 };
-  for (const m of months) for (const c of COLOR_KEYS) total[c] += m.colors[c];
-  const rows = COLOR_KEYS.filter((c) => total[c] > 0)
-    .sort((a, b) => total[b] - total[a])
-    .map((c) => ({
-      key: c,
-      name: c === "unknown" ? COLOR_LABEL[c] : <WithPips colors={c === "C" ? "" : c}>{COLOR_LABEL[c]}</WithPips>,
-      fraction: total[c] / games,
-      figure: percent(total[c] / games),
-      detail: `${plural(total[c], "game")} of ${games}`,
-    }));
+/** Win rate with each color: decks that include it, or exact color combinations. */
+function ColorWinRates({ stats }: { stats: MyStats }) {
+  const [exact, setExact] = useState(false);
+  const rows = exact
+    ? [...stats.byIdentity]
+        .sort((a, b) => b.games - a.games || a.colorIdentity.length - b.colorIdentity.length)
+        .map((e) => ({
+          key: e.colorIdentity || "C",
+          name: <WithPips colors={e.colorIdentity}>{colorsLabel(e.colorIdentity)}</WithPips>,
+          fraction: e.wins / e.games,
+          figure: percent(e.wins / e.games),
+          detail: `${e.wins} of ${plural(e.games, "game")}`,
+        }))
+    : ([...COLORS, "C"] as const)
+        .filter((c) => stats.byColor[c].games > 0)
+        .map((c) => {
+          const { games, wins } = stats.byColor[c];
+          return {
+            key: c,
+            name: <WithPips colors={c === "C" ? "" : c}>{c === "C" ? "Colorless" : `Any ${COLOR_NAMES[c].toLowerCase()}`}</WithPips>,
+            fraction: wins / games,
+            figure: percent(wins / games),
+            detail: `${wins} of ${plural(games, "game")}`,
+          };
+        });
   return (
-    <div className="card">
-      <MeterList label="Share of your games played with each color" rows={rows} />
-      <p className="hint">A deck counts for each of its colors, so these add up to more than 100%.</p>
-    </div>
+    <section aria-labelledby="color-wins-heading">
+      <h2 id="color-wins-heading">Win rate by color</h2>
+      <div className="card">
+        <div className="segmented segmented-2" role="group" aria-label="Group colors by">
+          <button type="button" aria-pressed={!exact} onClick={() => setExact(false)}>
+            Includes color
+          </button>
+          <button type="button" aria-pressed={exact} onClick={() => setExact(true)}>
+            Exact colors
+          </button>
+        </div>
+        {rows.length > 0 ? (
+          <MeterList label={exact ? "Win rate by exact deck colors" : "Win rate with decks that include each color"} rows={rows} />
+        ) : (
+          <p className="muted">Your decks' colors aren't known yet.</p>
+        )}
+        <p className="hint">
+          {exact
+            ? "Each deck counts once, under its exact colors."
+            : "A deck counts for every color it has, so a black and green deck shows under both."}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -358,7 +393,6 @@ function PodStatsView({ podId, stats }: { podId: number; stats: PodStats }) {
       </section>
 
       <Leaderboard title="Players" label="Players by win rate" standings={stats.players} link={(s) => podPath(podId, `/players/${s.id}`)} />
-      <Leaderboard title="Decks" label="Decks by win rate" standings={stats.decks} link={(s) => podPath(podId, `/decks/${s.id}`)} />
 
       <section aria-labelledby="how-heading">
         <h2 id="how-heading">How games go</h2>

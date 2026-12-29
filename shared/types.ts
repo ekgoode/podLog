@@ -126,6 +126,32 @@ export interface Player {
  * A deck belongs to an account (you add it once and play it in all your pods)
  * or, for a player with no account, to that player in one pod.
  */
+/** How strong a deck is: 1 to 5, or cEDH. */
+export const BRACKETS = ["1", "2", "3", "4", "5", "cedh"] as const;
+export type Bracket = (typeof BRACKETS)[number];
+
+export function bracketLabel(bracket: Bracket): string {
+  return bracket === "cedh" ? "cEDH" : `Bracket ${bracket}`;
+}
+
+/**
+ * A game's bracket, from its decks' brackets (decks with none are left out):
+ * the most common one. When several are equally common, their average rounded
+ * down. cEDH counts as 6 for that.
+ */
+export function gameBracket(brackets: (Bracket | null)[]): Bracket | null {
+  const counts = new Map<number, number>();
+  for (const b of brackets) if (b !== null) {
+    const n = b === "cedh" ? 6 : Number(b);
+    counts.set(n, (counts.get(n) ?? 0) + 1);
+  }
+  if (counts.size === 0) return null;
+  const most = Math.max(...counts.values());
+  const modes = [...counts].filter(([, c]) => c === most).map(([n]) => n);
+  const n = Math.floor(modes.reduce((a, b) => a + b, 0) / modes.length);
+  return n >= 6 ? "cedh" : (String(n) as Bracket);
+}
+
 export interface Deck {
   id: number;
   name: string;
@@ -137,6 +163,7 @@ export interface Deck {
   colorIdentity: string | null;
   /** "ok": the commander names are real commanders. "not_found": they aren't. null: not checked yet. */
   commanderStatus: CommanderStatus;
+  bracket: Bracket | null;
   /** The account the deck belongs to, or null for a deck of a player with no account. */
   ownerUserId: number | null;
   /**
@@ -187,6 +214,8 @@ export interface DeckInput {
   /** Leave out to have the server work it out from the link. */
   source?: DeckSource;
   url?: string | null;
+  /** Leave out or null for none. */
+  bracket?: Bracket | null;
 }
 
 /** A deck for a player with no account, added in their pod. */
@@ -228,6 +257,7 @@ export interface GameSeat {
   deckOwnerName: string;
   /** The deck belongs to someone else. */
   deckBorrowed: boolean;
+  deckBracket: Bracket | null;
   knockedOutTurn: number | null;
   knockedOutById: number | null;
   won: boolean;
@@ -243,6 +273,8 @@ export interface Game {
   turns: number | null;
   notes: string | null;
   seats: GameSeat[];
+  /** From the decks' brackets (gameBracket); null if none have one. */
+  bracket: Bracket | null;
 }
 
 /** One line per game in the list. */
@@ -256,6 +288,7 @@ export interface GameSummary {
   winnerName: string | null;
   /** Player names in seat order. */
   playerNames: string[];
+  bracket: Bracket | null;
 }
 
 export interface SeatInput {
@@ -368,6 +401,7 @@ export interface RecentGame {
   result: "won" | "out" | "lost" | "draw";
   knockedOutTurn: number | null;
   knockedOutByName: string | null;
+  bracket: Bracket | null;
 }
 
 /** Whoever knocked you out the most. One person even across pods, if they have an account. */
@@ -381,14 +415,18 @@ export interface MyStats {
   games: number;
   wins: number;
   draws: number;
-  /** Your expected win rate if everyone were equal: the average of 1 / players over your games. */
-  fairShare: number | null;
   /** Your last 10 games, newest first. */
   recent: RecentGame[];
   /** Oldest first, with no gaps from your first game in the range to your last. */
   months: MonthStats[];
   /** Everyone tied for the most knock-outs of you; empty if nobody knocked you out. */
   nemeses: Nemesis[];
+  /** Games and wins with a deck that includes each color ("C": colorless decks). */
+  byColor: Record<Color | "C", { games: number; wins: number }>;
+  /** Games and wins by exact color identity ("BG"); colorless is "". Decks with unknown colors are left out. */
+  byIdentity: { colorIdentity: string; games: number; wins: number }[];
+  /** The decks you played (yours or borrowed). */
+  decks: Standing[];
 }
 
 export interface Standing {
@@ -412,7 +450,6 @@ export interface PodStats {
   /** Oldest first, with no gaps. */
   months: { month: string; games: number }[];
   players: Standing[];
-  decks: Standing[];
   /** Keyed by commander and partner ("A & B"). */
   commanders: Standing[];
 }
