@@ -1,6 +1,7 @@
 import { podAccess, signedInUser, type Ctx, type PodCtx } from "./context";
 import { HttpError, json, parseId } from "./http";
 import { createDeck, deleteDeck, listDecks, showDeck, updateDeck } from "./routes/decks";
+import { exportDecks, exportGames } from "./routes/export";
 import { createGame, deleteGame, listGames, showGame, updateGame } from "./routes/games";
 import { acceptInvite, createInvite, listInvites, previewInvite, revokeInvite } from "./routes/invites";
 import { getMe, updateMe } from "./routes/me";
@@ -50,6 +51,8 @@ const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
   ["pods/:podId", { GET: pod(showPod), PUT: pod(renamePod), DELETE: pod(deletePod) }],
   ["pods/:podId/members", { GET: pod(getMembers) }],
   ["pods/:podId/stats", { GET: pod(getPodStats) }],
+  ["pods/:podId/export/games.csv", { GET: pod(exportGames) }],
+  ["pods/:podId/export/decks.csv", { GET: pod(exportDecks) }],
   [
     "pods/:podId/members/:userId",
     {

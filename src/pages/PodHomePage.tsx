@@ -109,6 +109,23 @@ export function PodHomePage() {
             </ul>
           </section>
         )}
+
+        <section aria-labelledby="backup-heading">
+          <h2 id="backup-heading">Backup</h2>
+          <p className="muted">
+            Download this pod's games, players and decks as spreadsheets. They open in Numbers or Excel, and on an
+            iPad or iPhone they're saved in Files, under Downloads.
+          </p>
+          {/* Plain links: the browser downloads the files, signed in as usual. */}
+          <div className="secondary-actions">
+            <a className="button secondary" href={`/api/pods/${pod.id}/export/games.csv`} download>
+              Download games
+            </a>
+            <a className="button secondary" href={`/api/pods/${pod.id}/export/decks.csv`} download>
+              Download players &amp; decks
+            </a>
+          </div>
+        </section>
       </div>
     </Page>
   );

@@ -129,6 +129,13 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
   (Moxfield, Archidekt or manual).
 - `GET /api/me/stats`, `GET /api/pods/:podId/stats`, both with `?from=YYYY-MM-DD`
   (the app works it out from the viewer's local date). See "Stats" below.
+- `GET /api/pods/:podId/export/games.csv` (one row per seat, every game) and
+  `.../export/decks.csv` (players and decks with games and wins): backup
+  downloads for any member, from the Backup section on the pod's home. Built in
+  `worker/csv.ts`: a UTF-8 BOM for Excel, and text starting with `= + - @` gets a
+  leading apostrophe so a spreadsheet never runs it as a formula. The app links
+  to them with plain `<a download>`, so they rely on the sign-in cookie (locally,
+  the default dev user, not the Local testing switch).
 - `GET /api/commanders?q=lath[&partner=1]`: commander suggestions while typing
   (`partner=1` also suggests backgrounds). `available: false` when Scryfall can't
   be reached.
