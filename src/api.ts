@@ -4,6 +4,9 @@ import type {
   CreatedInvite,
   Deck,
   DeckInput,
+  Game,
+  GameInput,
+  GameSummary,
   Invite,
   InviteInput,
   InvitePreview,
@@ -111,6 +114,14 @@ export const api = {
     request<{ player: Player }>(`${pod(podId)}/players/${id}/link`, { method: "POST" }).then((r) => r.player),
   unlink: (podId: number, id: number) =>
     request<{ player: Player }>(`${pod(podId)}/players/${id}/link`, { method: "DELETE" }).then((r) => r.player),
+
+  games: (podId: number) => request<{ games: GameSummary[] }>(`${pod(podId)}/games`).then((r) => r.games),
+  game: (podId: number, id: number) => request<{ game: Game }>(`${pod(podId)}/games/${id}`).then((r) => r.game),
+  createGame: (podId: number, input: GameInput) =>
+    request<{ game: Game }>(`${pod(podId)}/games`, { method: "POST", body: input }).then((r) => r.game),
+  updateGame: (podId: number, id: number, input: GameInput) =>
+    request<{ game: Game }>(`${pod(podId)}/games/${id}`, { method: "PUT", body: input }).then((r) => r.game),
+  deleteGame: (podId: number, id: number) => request<void>(`${pod(podId)}/games/${id}`, { method: "DELETE" }),
 
   decks: (podId: number, ownerId?: number) =>
     request<{ decks: Deck[] }>(`${pod(podId)}/decks${ownerId === undefined ? "" : `?ownerId=${ownerId}`}`).then((r) => r.decks),

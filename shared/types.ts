@@ -10,6 +10,8 @@ export const LIMITS = {
   deckName: 80,
   commander: 150,
   url: 500,
+  winType: 40,
+  notes: 1000,
 } as const;
 
 // ---------------------------------------------------------------- accounts and pods
@@ -39,6 +41,8 @@ export const can = {
   editRoster: (role: Role) => atLeast(role, "editor"),
   /** Add, edit and delete any deck. Members can still edit their own player's decks. */
   editAllDecks: (role: Role) => atLeast(role, "editor"),
+  /** Log, track, edit and delete games. */
+  editGames: (role: Role) => atLeast(role, "editor"),
 };
 
 export interface User {
@@ -143,6 +147,106 @@ export interface DeckInput {
   /** Leave out to have the server work it out from the link. */
   source?: DeckSource;
   url?: string | null;
+}
+
+// ---------------------------------------------------------------- games
+
+export const MIN_SEATS = 2;
+export const MAX_SEATS = 6;
+
+/** Suggested win types. Any short text is allowed. */
+export const WIN_TYPES = [
+  "Combat damage",
+  "Commander damage",
+  "Combo",
+  "Alternate win",
+  "Poison",
+  "Mill",
+  "Last one standing",
+] as const;
+
+export type GameStatus = "in_progress" | "finished";
+export type GameResult = "win" | "draw";
+
+export interface GameSeat {
+  /** 1 to 6, in turn order. */
+  seat: number;
+  playerId: number;
+  playerName: string;
+  deckId: number;
+  deckName: string;
+  commander: string;
+  partnerCommander: string | null;
+  /** The deck belongs to someone else (a borrowed deck). */
+  deckOwnerName: string;
+  knockedOutTurn: number | null;
+  knockedOutById: number | null;
+  won: boolean;
+}
+
+export interface Game {
+  id: number;
+  /** YYYY-MM-DD */
+  playedOn: string;
+  status: GameStatus;
+  result: GameResult | null;
+  winType: string | null;
+  turns: number | null;
+  notes: string | null;
+  seats: GameSeat[];
+}
+
+/** One line per game in the list. */
+export interface GameSummary {
+  id: number;
+  playedOn: string;
+  status: GameStatus;
+  result: GameResult | null;
+  winType: string | null;
+  turns: number | null;
+  winnerName: string | null;
+  /** Player names in seat order. */
+  playerNames: string[];
+}
+
+export interface SeatInput {
+  playerId: number;
+  deckId: number;
+  knockedOutTurn?: number | null;
+  knockedOutById?: number | null;
+}
+
+/**
+ * The whole game, in seat order. Saving replaces everything. Leave `result` null
+ * for a game still being played.
+ */
+export interface GameInput {
+  playedOn: string;
+  seats: SeatInput[];
+  result?: GameResult | null;
+  /** Required when result is "win". Can't be knocked out. */
+  winnerId?: number | null;
+  winType?: string | null;
+  turns?: number | null;
+  notes?: string | null;
+}
+
+/** Turns a game back into the input that would save it unchanged. */
+export function gameToInput(game: Game): GameInput {
+  return {
+    playedOn: game.playedOn,
+    seats: game.seats.map((s) => ({
+      playerId: s.playerId,
+      deckId: s.deckId,
+      knockedOutTurn: s.knockedOutTurn,
+      knockedOutById: s.knockedOutById,
+    })),
+    result: game.result,
+    winnerId: game.seats.find((s) => s.won)?.playerId ?? null,
+    winType: game.winType,
+    turns: game.turns,
+    notes: game.notes,
+  };
 }
 
 /** Error body for every non-2xx API response. */

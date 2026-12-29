@@ -4,8 +4,9 @@ A mobile-first web app for logging Magic: The Gathering Commander games in one p
 
 Everyone signs in with their email (a one-time code from Cloudflare Access, no
 passwords) and gets an account. Accounts belong to pods: the owner invites people
-with a link and makes them editors or members. Each pod has its own players and
-decks. Add podlog to your home screen from Safari's Share menu.
+with a link and makes them editors or members. Each pod has its own players,
+decks and games: start a game when you sit down, tap players out as they're
+knocked out, and record the winner, or log a finished game afterwards. Add podlog to your home screen from Safari's Share menu.
 
 Built with TypeScript, React and Vite, served by a Cloudflare Worker with a D1 database.
 See [CLAUDE.md](CLAUDE.md) for how the project is laid out and deployed.

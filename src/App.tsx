@@ -5,6 +5,10 @@ import { AccountPage } from "./pages/AccountPage";
 import { ClaimPage } from "./pages/ClaimPage";
 import { DeckFormPage } from "./pages/DeckFormPage";
 import { DecksPage } from "./pages/DecksPage";
+import { FinishGamePage } from "./pages/FinishGamePage";
+import { GamePage } from "./pages/GamePage";
+import { GameSetupPage } from "./pages/GameSetupPage";
+import { GamesPage } from "./pages/GamesPage";
 import { InvitePage } from "./pages/InvitePage";
 import { MemberPage } from "./pages/MemberPage";
 import { NewInvitePage } from "./pages/NewInvitePage";
@@ -60,7 +64,12 @@ function accountScreen(path: string, environment: Environment | null): ReactNode
 /** Screens inside the current pod. */
 function podScreen(path: string, query: URLSearchParams): ReactNode {
   let m: Record<string, string> | null;
-  if (path === "/") return <Redirect to="/players" />;
+  if (path === "/") return <Redirect to="/games" />;
+  if (path === "/games") return <GamesPage />;
+  if (path === "/games/new") return <GameSetupPage key="new" />;
+  if ((m = match("/games/:id", path))) return <GamePage key={m.id} id={Number(m.id)} />;
+  if ((m = match("/games/:id/players", path))) return <GameSetupPage key={m.id} id={Number(m.id)} />;
+  if ((m = match("/games/:id/finish", path))) return <FinishGamePage key={m.id} id={Number(m.id)} />;
   if (path === "/players") return <PlayersPage />;
   if (path === "/players/new") return <PlayerFormPage />;
   if ((m = match("/players/:id", path))) return <PlayerPage key={m.id} id={Number(m.id)} />;

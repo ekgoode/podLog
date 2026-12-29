@@ -94,6 +94,7 @@ export interface Permissions {
   editDecksOf: (ownerId: number) => boolean;
   /** Can add decks at all (editors, or members linked to a player). */
   addDecks: boolean;
+  editGames: boolean;
 }
 
 export function permissionsFor(role: Role, playerId: number | null): Permissions {
@@ -102,5 +103,6 @@ export function permissionsFor(role: Role, playerId: number | null): Permissions
     editRoster: can.editRoster(role),
     editDecksOf: (ownerId) => can.editAllDecks(role) || ownerId === playerId,
     addDecks: can.editAllDecks(role) || playerId !== null,
+    editGames: can.editGames(role),
   };
 }

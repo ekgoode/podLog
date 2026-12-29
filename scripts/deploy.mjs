@@ -189,7 +189,7 @@ function issueClaimCodes(envFlag, targetName) {
     return;
   }
   if (pods.length === 0) {
-    console.log("✔ Every pod has an owner.");
+    console.log("✔ No pods need claiming.");
     return;
   }
   for (const pod of pods) {
