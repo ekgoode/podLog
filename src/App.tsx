@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Environment } from "../shared/status";
+import { ConfirmProvider } from "./components/confirm";
 import { BottomNav, Loading, Notice, Page } from "./components/ui";
 import { ClaimPage } from "./pages/ClaimPage";
 import { DataPage } from "./pages/DataPage";
@@ -173,8 +174,10 @@ export function App() {
   } else {
     body = (
       <SessionProvider session={session}>
+        <ConfirmProvider>
         <SignedInScreen path={path} query={query} environment={environment} />
         <BottomNav path={path} />
+        </ConfirmProvider>
       </SessionProvider>
     );
   }

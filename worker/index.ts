@@ -8,7 +8,7 @@ import { createMyDeck, deleteMyDeck, listMyDecks, showMyDeck, updateMyDeck } fro
 import { listCommanders } from "./routes/commanders";
 import { configureScryfall } from "./scryfall";
 import { getMembers, removeMember, setMemberRole } from "./routes/members";
-import { claimPod, createPod, renamePod, showPod } from "./routes/pods";
+import { claimPod, createPod, deletePod, renamePod, showPod } from "./routes/pods";
 import { createPlayer, deletePlayer, linkMe, listPlayers, showPlayer, unlink, updatePlayer } from "./routes/players";
 import { getMyStats, getPodStats } from "./routes/stats";
 import { getStatus } from "./routes/status";
@@ -47,7 +47,7 @@ const ROUTES: [pattern: string, handlers: Record<string, Handler>][] = [
   ["claim", { POST: user(claimPod) }],
   ["invites/:token", { GET: user((c, p) => previewInvite(c, p.token!)) }],
   ["invites/:token/accept", { POST: user((c, p) => acceptInvite(c, p.token!)) }],
-  ["pods/:podId", { GET: pod(showPod), PUT: pod(renamePod) }],
+  ["pods/:podId", { GET: pod(showPod), PUT: pod(renamePod), DELETE: pod(deletePod) }],
   ["pods/:podId/members", { GET: pod(getMembers) }],
   ["pods/:podId/stats", { GET: pod(getPodStats) }],
   [

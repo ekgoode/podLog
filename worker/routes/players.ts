@@ -72,6 +72,11 @@ export async function updatePlayer(ctx: PodCtx, id: number): Promise<Response> {
   return json({ player: await getPlayer(ctx, id) });
 }
 
+/**
+ * Deletes a player who hasn't played. Their decks (for a player without an
+ * account) go with them, but only with `?withDecks=1`, so a deck is never
+ * deleted without the person being told. An account's own decks stay with it.
+ */
 export async function deletePlayer(ctx: PodCtx, id: number): Promise<Response> {
   requireRole(ctx, "editor", "delete players");
   const player = await getPlayer(ctx, id);
@@ -82,11 +87,26 @@ export async function deletePlayer(ctx: PodCtx, id: number): Promise<Response> {
   if (games!.n > 0) {
     throw new HttpError(409, `${player.name} has played in games, so they can't be deleted`);
   }
-  if (player.deckCount > 0) {
-    throw new HttpError(409, `Delete ${player.name}'s decks first`);
+  const { results: decks } = await ctx.db
+    .prepare(
+      `SELECT d.name, EXISTS (SELECT 1 FROM game_players gp WHERE gp.deck_id = d.id) AS played
+       FROM decks d WHERE d.owner_player_id = ? ORDER BY d.name COLLATE NOCASE`,
+    )
+    .bind(id)
+    .all<{ name: string; played: number }>();
+  const played = decks.find((d) => d.played);
+  if (played) {
+    throw new HttpError(409, `${player.name}'s deck ${played.name} has been played in games, so ${player.name} can't be deleted`);
+  }
+  if (decks.length > 0 && ctx.url.searchParams.get("withDecks") !== "1") {
+    throw new HttpError(409, `${player.name} has decks. Delete them too, or keep ${player.name}.`);
   }
   try {
-    await ctx.db.prepare("DELETE FROM players WHERE id = ? AND pod_id = ?").bind(id, ctx.pod.id).run();
+    // One transaction: the decks and the player go together or not at all.
+    await ctx.db.batch([
+      ctx.db.prepare("DELETE FROM decks WHERE owner_player_id = ? AND owner_player_id IN (SELECT id FROM players WHERE pod_id = ?)").bind(id, ctx.pod.id),
+      ctx.db.prepare("DELETE FROM players WHERE id = ? AND pod_id = ?").bind(id, ctx.pod.id),
+    ]);
   } catch (err) {
     // A game or deck was added between the checks and the delete.
     if (constraintKind(err) === "foreign_key") {

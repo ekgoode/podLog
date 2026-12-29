@@ -99,6 +99,7 @@ export const api = {
 
   createPod: (name: string) =>
     request<{ pod: PodSummary }>("/pods", { method: "POST", body: { name } }).then((r) => r.pod),
+  deletePod: (podId: number) => request<void>(pod(podId), { method: "DELETE" }),
   renamePod: (podId: number, name: string) =>
     request<{ pod: PodSummary }>(pod(podId), { method: "PUT", body: { name } }).then((r) => r.pod),
   claimPod: (code: string) =>
@@ -126,7 +127,9 @@ export const api = {
     request<{ player: Player }>(`${pod(podId)}/players`, { method: "POST", body: input }).then((r) => r.player),
   updatePlayer: (podId: number, id: number, input: PlayerInput) =>
     request<{ player: Player }>(`${pod(podId)}/players/${id}`, { method: "PUT", body: input }).then((r) => r.player),
-  deletePlayer: (podId: number, id: number) => request<void>(`${pod(podId)}/players/${id}`, { method: "DELETE" }),
+  /** `withDecks`: also delete the player's decks (decks the pod keeps for a player without an account). */
+  deletePlayer: (podId: number, id: number, withDecks = false) =>
+    request<void>(`${pod(podId)}/players/${id}${withDecks ? "?withDecks=1" : ""}`, { method: "DELETE" }),
   linkMe: (podId: number, id: number) =>
     request<{ player: Player }>(`${pod(podId)}/players/${id}/link`, { method: "POST" }).then((r) => r.player),
   unlink: (podId: number, id: number) =>

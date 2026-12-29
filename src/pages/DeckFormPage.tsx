@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/confirm";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { BRACKETS, LIMITS, combineColors, detectDeckSource, type Bracket, type Deck, type DeckInput, type Player } from "../../shared/types";
 import { ApiRequestError, api, errorMessage } from "../api";
@@ -57,6 +58,7 @@ function DeckEditor({
   /** Told when saving starts and stops, for the save button. */
   onSaving: (saving: boolean) => void;
 }) {
+  const ask = useConfirm();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Form>(initial);
   const [showPartner, setShowPartner] = useState(initial.partnerCommander !== "");
@@ -94,7 +96,9 @@ function DeckEditor({
   }
 
   async function remove() {
-    if (!onDelete || !confirm(`Delete ${form.name || "this deck"}? This can't be undone.`)) return;
+    if (!onDelete) return;
+    const ok = await ask({ title: `Delete ${form.name || "this deck"}?`, body: <p>This can't be undone.</p>, action: "Delete deck" });
+    if (!ok) return;
     setDeleting(true);
     setError(null);
     try {

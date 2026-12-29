@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/confirm";
 import { useEffect, useState, type FormEvent } from "react";
 import { LIMITS, WIN_TYPES, gameToInput, type Game } from "../../shared/types";
 import { ApiRequestError, api, errorMessage } from "../api";
@@ -9,6 +10,7 @@ const DRAW = "draw";
 
 /** Record (or change) how a game ended. */
 export function FinishGamePage({ id }: { id: number }) {
+  const ask = useConfirm();
   const pod = usePod();
   const [game, setGame] = useState<Game | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -69,7 +71,14 @@ export function FinishGamePage({ id }: { id: number }) {
   }
 
   async function reopen() {
-    if (!game || !confirm("Reopen this game? The result is cleared; knock-outs stay.")) return;
+    if (!game) return;
+    const ok = await ask({
+      title: "Reopen this game?",
+      body: <p>The result is cleared; knock-outs stay.</p>,
+      action: "Reopen game",
+      danger: false,
+    });
+    if (!ok) return;
     setSaving("reopen");
     try {
       await api.updateGame(pod.id, id, { ...gameToInput(game), result: null, winnerId: null, winType: null });

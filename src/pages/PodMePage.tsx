@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/confirm";
 import { useState } from "react";
 import { api, errorMessage } from "../api";
 import { Loading, Notice, Page } from "../components/ui";
@@ -7,6 +8,7 @@ import { useLoad } from "../useLoad";
 
 /** "Which player are you?": link yourself to a roster entry, or add yourself. */
 export function PodMePage() {
+  const ask = useConfirm();
   const pod = usePod();
   const { user, refresh } = useSession();
   const [players] = useLoad(() => api.players(pod.id), [pod.id]);
@@ -71,9 +73,11 @@ export function PodMePage() {
                     type="button"
                     className="row-link row-button"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirm(`Link your account to ${p.name}?`)) void run(() => api.linkMe(pod.id, p.id));
-                    }}
+                    onClick={() =>
+                      void ask({ title: `Are you ${p.name}?`, body: <p>Your account is linked to {p.name} in {pod.name}, and their decks become yours.</p>, action: `Yes, I'm ${p.name}`, danger: false }).then(
+                        (ok) => ok && void run(() => api.linkMe(pod.id, p.id)),
+                      )
+                    }
                   >
                     <span className="row-text">
                       <span className="row-title">{p.name}</span>
