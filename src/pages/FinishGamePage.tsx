@@ -1,6 +1,8 @@
 import { useConfirm } from "../components/confirm";
 import { useEffect, useState, type FormEvent } from "react";
-import { LIMITS, WIN_TYPES, gameToInput, type Game } from "../../shared/types";
+import { LIMITS, WIN_TYPES, gameToInput, type Game, type GameInput } from "../../shared/types";
+import { applyGameInput, isRetryableStatus } from "../../shared/gameSaves";
+import { knownGame, queueGameSave, rememberGame, unsavedFor } from "../gameSaves";
 import { ApiRequestError, api, errorMessage } from "../api";
 import { Choice, Field, Loading, Notice, Page, TextArea } from "../components/ui";
 import { navigate } from "../router";
@@ -24,10 +26,11 @@ export function FinishGamePage({ id }: { id: number }) {
 
   useEffect(() => {
     let cancelled = false;
-    api.game(pod.id, id).then(
-      (g) => {
-        if (cancelled) return;
-        setGame(g);
+    const fill = (server: Game) => {
+      // Start from any change not saved yet (a knock-out made offline).
+      const pending = unsavedFor(pod.id, id);
+      const g = pending ? applyGameInput(server, pending.input) : server;
+      setGame(g);
         const standing = g.seats.filter((s) => s.knockedOutTurn === null);
         const winner = g.seats.find((s) => s.won);
         setOutcome(g.result === "draw" ? DRAW : winner ? String(winner.playerId) : standing.length === 1 ? String(standing[0]!.playerId) : "");
@@ -35,9 +38,21 @@ export function FinishGamePage({ id }: { id: number }) {
         setOtherType(g.winType !== null && !(WIN_TYPES as readonly string[]).includes(g.winType));
         const lastKo = Math.max(0, ...g.seats.map((s) => s.knockedOutTurn ?? 0));
         setTurns(g.turns ? String(g.turns) : lastKo ? String(lastKo) : "");
-        setNotes(g.notes ?? "");
+      setNotes(g.notes ?? "");
+    };
+    api.game(pod.id, id).then(
+      (g) => {
+        if (cancelled) return;
+        rememberGame(pod.id, g);
+        fill(g);
       },
-      (err: unknown) => !cancelled && setLoadError(errorMessage(err)),
+      (err: unknown) => {
+        if (cancelled) return;
+        // No connection: carry on from the copy the game screen last had.
+        const offline = err instanceof ApiRequestError && isRetryableStatus(err.status) ? knownGame(pod.id, id) : undefined;
+        if (offline) fill(offline);
+        else setLoadError(errorMessage(err));
+      },
     );
     return () => {
       cancelled = true;
@@ -54,17 +69,36 @@ export function FinishGamePage({ id }: { id: number }) {
     setSaving("save");
     setError(null);
     const draw = outcome === DRAW;
+    await saveOrKeep({
+      ...gameToInput(game),
+      result: draw ? "draw" : "win",
+      winnerId: draw ? null : Number(outcome),
+      winType: draw ? null : winType || null,
+      turns: turns ? Number(turns) : null,
+      notes: notes || null,
+    });
+  }
+
+  /**
+   * Saves straight away when it can, so a problem with the input shows next to
+   * its field. Without a connection (or with an earlier change still waiting),
+   * the change is kept on this device and saved in the background.
+   */
+  async function saveOrKeep(input: GameInput) {
+    if (unsavedFor(pod.id, id)) {
+      queueGameSave(pod.id, id, input);
+      navigate(pod.path(`/games/${id}`), { replace: true });
+      return;
+    }
     try {
-      await api.updateGame(pod.id, id, {
-        ...gameToInput(game),
-        result: draw ? "draw" : "win",
-        winnerId: draw ? null : Number(outcome),
-        winType: draw ? null : winType || null,
-        turns: turns ? Number(turns) : null,
-        notes: notes || null,
-      });
+      rememberGame(pod.id, await api.updateGame(pod.id, id, input));
       navigate(pod.path(`/games/${id}`), { replace: true });
     } catch (err) {
+      if (err instanceof ApiRequestError && (isRetryableStatus(err.status) || err.status === 401)) {
+        queueGameSave(pod.id, id, input);
+        navigate(pod.path(`/games/${id}`), { replace: true });
+        return;
+      }
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
       setSaving(null);
     }
@@ -80,13 +114,8 @@ export function FinishGamePage({ id }: { id: number }) {
     });
     if (!ok) return;
     setSaving("reopen");
-    try {
-      await api.updateGame(pod.id, id, { ...gameToInput(game), result: null, winnerId: null, winType: null });
-      navigate(pod.path(`/games/${id}`), { replace: true });
-    } catch (err) {
-      setError({ message: errorMessage(err) });
-      setSaving(null);
-    }
+    setError(null);
+    await saveOrKeep({ ...gameToInput(game), result: null, winnerId: null, winType: null });
   }
 
   const standing = game?.seats.filter((s) => s.knockedOutTurn === null) ?? [];
