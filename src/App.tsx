@@ -1,133 +1,63 @@
-import { useCallback, useEffect, useState } from "react";
-import { TABLES, type StatusResponse, type TableName } from "../shared/status";
+import { useEffect, useState, type ReactNode } from "react";
+import type { Environment } from "../shared/status";
+import { BottomNav, Notice, Page } from "./components/ui";
+import { DeckFormPage } from "./pages/DeckFormPage";
+import { DecksPage } from "./pages/DecksPage";
+import { PlayerFormPage } from "./pages/PlayerFormPage";
+import { PlayerPage } from "./pages/PlayerPage";
+import { PlayersPage } from "./pages/PlayersPage";
+import { ENVIRONMENT_LABELS, StatusPage, fetchStatus } from "./pages/StatusPage";
+import { Link, match, navigate, useLocation } from "./router";
 
-type State =
-  | { kind: "loading" }
-  | { kind: "loaded"; status: StatusResponse }
-  | { kind: "unreachable"; message: string };
-
-const TABLE_LABELS: Record<TableName, string> = {
-  players: "Players",
-  decks: "Decks",
-  games: "Games",
-  game_players: "Game seats",
-};
-
-const ENVIRONMENT_LABELS = {
-  production: "Production",
-  preview: "Preview",
-  development: "Local",
-} as const;
-
-async function fetchStatus(): Promise<StatusResponse> {
-  const res = await fetch("/api/status", { cache: "no-store" });
-  // A 503 still carries a StatusResponse describing the database error.
-  if (!res.ok && res.status !== 503) throw new Error(`Server answered ${res.status}`);
-  return (await res.json()) as StatusResponse;
+function useEnvironment(): Environment | null {
+  const [env, setEnv] = useState<Environment | null>(null);
+  useEffect(() => {
+    fetchStatus().then(
+      (s) => setEnv(s.environment),
+      () => undefined,
+    );
+  }, []);
+  return env;
 }
 
-export function App() {
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [refreshing, setRefreshing] = useState(false);
+function Redirect({ to }: { to: string }) {
+  useEffect(() => navigate(to, { replace: true }), [to]);
+  return null;
+}
 
-  const load = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      setState({ kind: "loaded", status: await fetchStatus() });
-    } catch (err) {
-      setState({
-        kind: "unreachable",
-        message: err instanceof Error ? err.message : "Could not reach the server",
-      });
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const status = state.kind === "loaded" ? state.status : null;
-
+function screen(path: string, query: URLSearchParams): ReactNode {
+  let m: Record<string, string> | null;
+  if (path === "/") return <Redirect to="/players" />;
+  if (path === "/players") return <PlayersPage />;
+  if (path === "/players/new") return <PlayerFormPage />;
+  if ((m = match("/players/:id", path))) return <PlayerPage key={m.id} id={Number(m.id)} />;
+  if ((m = match("/players/:id/edit", path))) return <PlayerFormPage key={m.id} id={Number(m.id)} />;
+  if (path === "/decks") return <DecksPage />;
+  if (path === "/decks/new") return <DeckFormPage key={`new-${query.get("owner") ?? ""}`} query={query} />;
+  if ((m = match("/decks/:id", path))) return <DeckFormPage key={m.id} id={Number(m.id)} query={query} />;
+  if (path === "/status") return <StatusPage />;
   return (
-    <div className="app">
-      <header className="header">
-        <h1>podlog</h1>
-        {status && (
-          <span className={`env env-${status.environment}`}>
-            {ENVIRONMENT_LABELS[status.environment]}
-          </span>
-        )}
-      </header>
-
-      <main className="content" aria-busy={state.kind === "loading"}>
-        <section className="card" aria-labelledby="db-heading">
-          <h2 id="db-heading">Database</h2>
-          <DatabaseState state={state} />
-        </section>
-
-        {status?.database === "connected" && (
-          <>
-            <section className="card" aria-labelledby="tables-heading">
-              <h2 id="tables-heading">Rows</h2>
-              <ul className="counts">
-                {TABLES.map((table) => (
-                  <li key={table}>
-                    <span>{TABLE_LABELS[table]}</span>
-                    <strong>{status.tables[table].toLocaleString()}</strong>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <p className="meta">
-              {status.migrations.applied} migration{status.migrations.applied === 1 ? "" : "s"} applied
-              {status.migrations.latest ? ` · latest ${status.migrations.latest}` : ""}
-            </p>
-          </>
-        )}
-
-        {status && (
-          <p className="meta">Checked {new Date(status.checkedAt).toLocaleTimeString()}</p>
-        )}
-      </main>
-
-      <footer className="actions">
-        <button type="button" className="primary" onClick={() => void load()} disabled={refreshing}>
-          {refreshing ? "Checking…" : "Refresh"}
-        </button>
-      </footer>
-    </div>
+    <Page title="Not found">
+      <Notice kind="info">
+        There's nothing here. <Link to="/players">Go to players</Link>
+      </Notice>
+    </Page>
   );
 }
 
-function DatabaseState({ state }: { state: State }) {
-  if (state.kind === "loading") {
-    return <p className="state">Checking…</p>;
-  }
-  if (state.kind === "unreachable") {
-    return (
-      <>
-        <p className="state state-bad">
-          <span className="dot" aria-hidden="true" /> Server unreachable
-        </p>
-        <p className="detail">{state.message}</p>
-      </>
-    );
-  }
-  if (state.status.database === "connected") {
-    return (
-      <p className="state state-good">
-        <span className="dot" aria-hidden="true" /> Connected
-      </p>
-    );
-  }
+export function App() {
+  const { path, query } = useLocation();
+  const environment = useEnvironment();
+
   return (
-    <>
-      <p className="state state-bad">
-        <span className="dot" aria-hidden="true" /> Not connected
-      </p>
-      <p className="detail">{state.status.error}</p>
-    </>
+    <div className="app">
+      {environment && environment !== "production" && (
+        <div className={`env-banner env-banner-${environment}`}>
+          {ENVIRONMENT_LABELS[environment]}: test data, not your real games
+        </div>
+      )}
+      {screen(path, query)}
+      <BottomNav path={path} />
+    </div>
   );
 }

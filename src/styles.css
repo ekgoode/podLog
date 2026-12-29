@@ -9,7 +9,9 @@
   --accent-text: #ffffff;
   --good: #1f8a4c;
   --bad: #c0392b;
+  --warn: #b36b00;
   --tap: 56px;
+  --nav-h: calc(64px + env(safe-area-inset-bottom));
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 18px;
   line-height: 1.4;
@@ -27,6 +29,7 @@
     --accent-text: #15121f;
     --good: #4cc887;
     --bad: #ff7b6b;
+    --warn: #f0a83c;
   }
 }
 
@@ -45,58 +48,345 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+a {
+  color: var(--accent);
+}
+
+/* ---------- Layout ---------- */
+
 .app {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  max-width: 720px;
-  margin: 0 auto;
+}
+
+/* Page content sits in a centred column; the banner and tab bar span the screen. */
+.page-header,
+.content,
+.page-action {
+  width: min(100%, 720px);
+  margin-left: auto;
+  margin-right: auto;
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.env-banner {
+  padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--warn);
+}
+.env-banner-development {
+  background: var(--muted);
+}
+
+.page-header {
   padding-top: max(16px, env(safe-area-inset-top));
   padding-bottom: 8px;
+}
+.env-banner + .page-header {
+  padding-top: 16px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  margin-left: -8px;
+  padding: 0 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.back span {
+  font-size: 1.6rem;
+  line-height: 1;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: 1.8rem;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 h2 {
-  margin: 0 0 8px;
+  margin: 24px 0 8px;
   font-size: 0.85rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
 }
-
-.env {
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  border: 2px solid currentColor;
+.card h2 {
+  margin-top: 0;
 }
-.env-production { color: var(--good); }
-.env-preview { color: #c77c00; }
-.env-development { color: var(--muted); }
 
 .content {
   flex: 1;
+  padding-top: 8px;
+  padding-bottom: 24px;
+}
+
+.stack {
   display: grid;
   gap: 16px;
-  align-content: start;
-  padding: 8px 0 16px;
 }
+
+/* The screen's main action sits just above the tab bar, within thumb reach. */
+.page-action {
+  position: sticky;
+  bottom: var(--nav-h);
+  padding-top: 12px;
+  padding-bottom: 12px;
+  background: linear-gradient(transparent, var(--bg) 30%);
+}
+
+.bottom-nav {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 200px));
+  justify-content: center;
+  height: var(--nav-h);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.tab svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab[aria-current="page"] {
+  color: var(--accent);
+}
+
+/* ---------- Lists ---------- */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.row-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 12px 10px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+.row-link:active {
+  background: var(--border);
+}
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.row-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.row-detail {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.row-aside {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.chevron {
+  color: var(--muted);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.empty {
+  margin: 0;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+}
+
+.muted {
+  color: var(--muted);
+}
+.center {
+  text-align: center;
+}
+
+/* ---------- Forms ---------- */
+
+form {
+  display: grid;
+  gap: 16px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+.field label {
+  font-weight: 600;
+}
+.field input,
+.field select {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 14px;
+  font: inherit; /* 18px: stops iOS zooming into the field */
+  color: var(--text);
+  background: var(--card);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.field select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  padding-right: 40px;
+}
+.field input:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.field [aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.field-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* ---------- Buttons ---------- */
+
+button.primary,
+button.secondary,
+button.danger,
+a.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.primary {
+  border: none;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+button.secondary,
+a.button.secondary {
+  border: 2px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+}
+button.danger {
+  border: 2px solid var(--bad);
+  background: transparent;
+  color: var(--bad);
+}
+button:disabled {
+  opacity: 0.6;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+.text-button {
+  justify-self: start;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondary-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+/* ---------- Notices ---------- */
+
+.notice {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.notice p {
+  margin: 0;
+}
+.notice-error {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+/* ---------- Status page ---------- */
 
 .card {
   background: var(--card);
@@ -113,8 +403,12 @@ h2 {
   font-size: 1.3rem;
   font-weight: 600;
 }
-.state-good { color: var(--good); }
-.state-bad { color: var(--bad); }
+.state-good {
+  color: var(--good);
+}
+.state-bad {
+  color: var(--bad);
+}
 
 .dot {
   width: 14px;
@@ -129,6 +423,23 @@ h2 {
   color: var(--muted);
   font-size: 0.9rem;
   overflow-wrap: anywhere;
+}
+
+.env {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border: 2px solid currentColor;
+}
+.env-production {
+  color: var(--good);
+}
+.env-preview {
+  color: var(--warn);
+}
+.env-development {
+  color: var(--muted);
 }
 
 .counts {
@@ -158,35 +469,7 @@ h2 {
   text-align: center;
 }
 
-/* The main action sits at the bottom, inside thumb reach. */
-.actions {
-  position: sticky;
-  bottom: 0;
-  padding: 12px 0 max(16px, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, var(--bg) 30%);
-}
-
-button.primary {
-  width: 100%;
-  min-height: var(--tap);
-  border: none;
-  border-radius: 14px;
-  background: var(--accent);
-  color: var(--accent-text);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-button.primary:disabled {
-  opacity: 0.6;
-}
-button.primary:focus-visible {
-  outline: 3px solid var(--text);
-  outline-offset: 3px;
-}
-
-/* iPad and wider: counts in two columns. */
+/* iPad and wider: status counts in two columns. */
 @media (min-width: 640px) {
   .counts {
     display: grid;
