@@ -320,3 +320,115 @@ export function detectDeckSource(url: string): Exclude<DeckSource, "manual"> | n
   if (host === "moxfield.com" || host.endsWith(".moxfield.com")) return "moxfield";
   return null;
 }
+
+// ---------------------------------------------------------------- stats
+
+/** Time ranges for the Data tab. */
+export type StatsRange = "all" | "year" | "90d";
+
+export const STATS_RANGES: { value: StatsRange; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "year", label: "This year" },
+  { value: "90d", label: "Last 90 days" },
+];
+
+/** The first day (YYYY-MM-DD) a range covers, from today's local date; null for all time. */
+export function rangeStart(range: StatsRange, today: Date = new Date()): string | null {
+  const ymd = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (range === "year") return `${today.getFullYear()}-01-01`;
+  if (range === "90d") {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 89);
+    return ymd(d);
+  }
+  return null;
+}
+
+/** Players, decks and commanders need this many games to be ranked. */
+export const MIN_RANKED_GAMES = 3;
+
+/** Games played with each color. A two-color deck counts for both; "C" is a colorless deck. */
+export type ColorCounts = Record<Color | "C" | "unknown", number>;
+
+export interface MonthStats {
+  /** YYYY-MM */
+  month: string;
+  games: number;
+  wins: number;
+  colors: ColorCounts;
+}
+
+export interface RecentGame {
+  gameId: number;
+  podId: number;
+  podName: string;
+  playedOn: string;
+  deckName: string;
+  colorIdentity: string | null;
+  result: "won" | "out" | "lost" | "draw";
+  knockedOutTurn: number | null;
+  knockedOutByName: string | null;
+}
+
+/** Whoever knocked you out the most. One person even across pods, if they have an account. */
+export interface Nemesis {
+  name: string;
+  pods: { id: number; name: string }[];
+  knockouts: number;
+}
+
+export interface MyStats {
+  games: number;
+  wins: number;
+  draws: number;
+  /** Your expected win rate if everyone were equal: the average of 1 / players over your games. */
+  fairShare: number | null;
+  /** Your last 10 games, newest first. */
+  recent: RecentGame[];
+  /** Oldest first, with no gaps from your first game in the range to your last. */
+  months: MonthStats[];
+  /** Everyone tied for the most knock-outs of you; empty if nobody knocked you out. */
+  nemeses: Nemesis[];
+}
+
+export interface Standing {
+  id: number;
+  name: string;
+  /** For decks: whose deck it is. */
+  detail?: string;
+  colorIdentity?: string | null;
+  games: number;
+  wins: number;
+}
+
+export interface PodStats {
+  games: number;
+  draws: number;
+  averageTurns: number | null;
+  longest: { gameId: number; turns: number; playedOn: string } | null;
+  shortest: { gameId: number; turns: number; playedOn: string } | null;
+  /** How games were won, most common first. "Not recorded" when no win type was given. */
+  winTypes: { name: string; games: number }[];
+  /** Oldest first, with no gaps. */
+  months: { month: string; games: number }[];
+  players: Standing[];
+  decks: Standing[];
+  /** Keyed by commander and partner ("A & B"). */
+  commanders: Standing[];
+}
+
+/** Wins over games, or null with no games. */
+export function winRate(s: { games: number; wins: number }): number | null {
+  return s.games > 0 ? s.wins / s.games : null;
+}
+
+/** Ranked first by win rate (enough games only), then the rest by games played. */
+export function rankStandings<T extends { games: number; wins: number; name: string }>(list: T[]): { ranked: T[]; unranked: T[] } {
+  const ranked = list
+    .filter((s) => s.games >= MIN_RANKED_GAMES)
+    .sort((a, b) => b.wins / b.games - a.wins / a.games || b.games - a.games || a.name.localeCompare(b.name));
+  const unranked = list
+    .filter((s) => s.games < MIN_RANKED_GAMES)
+    .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name));
+  return { ranked, unranked };
+}

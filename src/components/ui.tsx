@@ -147,12 +147,14 @@ const TABS = [
     label: "Pods",
     icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0M15.5 4.3a3.5 3.5 0 0 1 0 6.4M17.5 14.3A6 6 0 0 1 21 20",
   },
+  { to: "/data", label: "Data", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8" },
   { to: "/me", label: "Me", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" },
 ];
 
 /** Which tab a screen belongs to. */
 function tabFor(path: string): string {
   if (path === "/me" || path.startsWith("/me/") || path === "/status") return "/me";
+  if (path === "/data" || path.startsWith("/data/")) return "/data";
   return "/pods";
 }
 

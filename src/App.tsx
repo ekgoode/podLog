@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Environment } from "../shared/status";
 import { BottomNav, Loading, Notice, Page } from "./components/ui";
 import { ClaimPage } from "./pages/ClaimPage";
+import { DataPage } from "./pages/DataPage";
 import { MyDeckFormPage, PodDeckPage } from "./pages/DeckFormPage";
 import { FinishGamePage } from "./pages/FinishGamePage";
 import { GamePage } from "./pages/GamePage";
@@ -51,7 +52,7 @@ function NotFound() {
 }
 
 /** Screens outside any one pod. */
-function topScreen(path: string, environment: Environment | null): ReactNode | undefined {
+function topScreen(path: string, query: URLSearchParams, environment: Environment | null): ReactNode | undefined {
   let m: Record<string, string> | null;
   if (path === "/") return <Home />;
   if (path === "/pods") return <PodsPage />;
@@ -61,6 +62,8 @@ function topScreen(path: string, environment: Environment | null): ReactNode | u
   if (path === "/me") return <MePage environment={environment} />;
   if (path === "/me/decks/new") return <MyDeckFormPage key="new" />;
   if ((m = match("/me/decks/:id", path))) return <MyDeckFormPage key={m.id} id={Number(m.id)} />;
+  if (path === "/data") return <DataPage query={query} />;
+  if ((m = match("/data/pods/:podId", path))) return <DataPage key={m.podId} podId={Number(m.podId)} query={query} />;
   if (path === "/status") return <StatusPage />;
   // Addresses from before pods had their own section, e.g. saved bookmarks.
   if (path === "/account" || path === "/decks") return <Redirect to="/me" />;
@@ -100,7 +103,7 @@ function podScreen(sub: string, query: URLSearchParams): ReactNode {
 
 function SignedInScreen({ path, query, environment }: { path: string; query: URLSearchParams; environment: Environment | null }) {
   const { pods } = useSession();
-  const top = topScreen(path, environment);
+  const top = topScreen(path, query, environment);
   if (top !== undefined) return top;
   const m = /^\/pods\/(\d+)(\/.*)?$/.exec(path);
   if (!m) return <NotFound />;
