@@ -1318,3 +1318,62 @@ button.danger-solid {
     border-radius: 20px;
   }
 }
+
+/* ---------- Unsaved game changes ---------- */
+
+.notice-warn {
+  border-color: var(--warn);
+  border-width: 2px;
+}
+.save-status {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+/* Shown above the tab bar on every screen while a game change isn't saved. */
+.unsaved-bar {
+  position: sticky;
+  bottom: var(--nav-h);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 16px;
+  background: var(--warn);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-decoration: none;
+  text-align: center;
+}
+@media (prefers-color-scheme: dark) {
+  .unsaved-bar {
+    color: #15121f;
+  }
+}
+.stack-tight {
+  display: grid;
+  gap: 8px;
+}
+.page-action .notice {
+  padding: 10px 14px;
+  gap: 8px;
+}
+.page-action .notice button.secondary {
+  min-height: 48px;
+}
+.page-action .save-status {
+  text-align: center;
+}
+/* Beside the main button: text and "Try now" on one row. */
+.page-action .notice-warn {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  font-size: 0.9rem;
+}
+.page-action .notice-warn button.secondary {
+  width: auto;
+  padding: 0 14px;
+}

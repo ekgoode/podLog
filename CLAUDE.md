@@ -148,6 +148,26 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
   what will happen, with a button naming the action. Cancel is focused first.
   Don't use `window.confirm`.
 
+## Saving games on a bad connection
+
+- Changes made on a game's screen (knock-outs, undoing them) and on the finish
+  screen (result, reopening) go through `src/gameSaves.ts`. They show at once
+  (`applyGameInput` in `shared/gameSaves.ts` draws the game as it will be) and are
+  saved in the background. Only the latest input per game is kept, since a save
+  replaces the whole game.
+- A change that can't reach podlog (no connection, timeouts, 429, 5xx:
+  `isRetryableStatus`) is kept in localStorage (`podlog.unsavedGames`, with the
+  last server copy of the game) and retried after 2, 5, 10, 20, then every 30
+  seconds, when the browser comes back online, when the app is shown again, and
+  when it's opened again. A signed-out change waits for sign-in. Any other refusal
+  (400, 404, 409) stops retrying and offers "Undo unsaved changes".
+- The game screen says "Not saved yet" next to its main button; other screens show
+  a bar above the tab bar. "Edit players & decks" is hidden until changes are
+  saved, because that screen saves the whole game too.
+- The finish screen saves straight away when it can (so field errors show), and
+  hands the change to the queue when the connection fails. Offline, it starts from
+  the last copy the game screen had.
+
 ## Deck colors
 
 - A deck's colors come from its commander (and partner or background), looked

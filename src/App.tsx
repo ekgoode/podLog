@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Environment } from "../shared/status";
 import { ConfirmProvider } from "./components/confirm";
+import { UnsavedBar } from "./components/saveStatus";
+import { useUnsavedGames } from "./gameSaves";
 import { BottomNav, Loading, Notice, Page } from "./components/ui";
 import { ClaimPage } from "./pages/ClaimPage";
 import { DataPage } from "./pages/DataPage";
@@ -35,6 +37,10 @@ function useEnvironment(): Environment | null {
     );
   }, []);
   return env;
+}
+
+function UnsavedGamesBar({ path }: { path: string }) {
+  return <UnsavedBar path={path} unsaved={useUnsavedGames()} />;
 }
 
 function Redirect({ to }: { to: string }) {
@@ -176,6 +182,7 @@ export function App() {
       <SessionProvider session={session}>
         <ConfirmProvider>
         <SignedInScreen path={path} query={query} environment={environment} />
+        <UnsavedGamesBar path={path} />
         <BottomNav path={path} />
         </ConfirmProvider>
       </SessionProvider>

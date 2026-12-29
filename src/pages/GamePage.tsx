@@ -6,6 +6,9 @@ import { Loading, Notice, Page } from "../components/ui";
 import { Link, navigate } from "../router";
 import { usePod } from "../session";
 import { useLoad } from "../useLoad";
+import { applyGameInput } from "../../shared/gameSaves";
+import { SaveStatus } from "../components/saveStatus";
+import { discardGameSave, queueGameSave, rememberGame, useKnownGame, useUnsavedGame } from "../gameSaves";
 import { formatDate, gameDetail, resultTitle, winnerName } from "./gameText";
 import { ColorPips } from "../components/commander";
 import { commanderLine } from "./deckText";
@@ -15,33 +18,35 @@ export function GamePage({ id }: { id: number }) {
   const ask = useConfirm();
   const pod = usePod();
   const [loaded, reload] = useLoad(() => api.game(pod.id, id), [pod.id, id]);
-  const [game, setGame] = useState<Game | null>(null);
   const [knocking, setKnocking] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const unsaved = useUnsavedGame(pod.id, id);
+  const latest = useKnownGame(pod.id, id);
 
-  const current = game ?? (loaded.state === "ready" ? loaded.data : null);
+  useEffect(() => {
+    if (loaded.state === "ready") rememberGame(pod.id, loaded.data);
+  }, [loaded, pod.id]);
+
+  // The server's copy (the newest we have), with any change not saved yet on top.
+  const server = latest ?? (loaded.state === "ready" ? loaded.data : null);
+  const current = server && unsaved ? applyGameInput(server, unsaved.input) : server;
   const canEdit = pod.permissions.editGames;
   const live = current?.status === "in_progress";
 
-  async function save(change: (input: ReturnType<typeof gameToInput>) => void) {
-    if (!current) return;
-    const input = gameToInput(current);
+  /** Changes the game. It shows at once and is saved in the background, retrying until it gets through. */
+  function save(change: (input: ReturnType<typeof gameToInput>) => void) {
+    if (!server) return;
+    // Build on the unsaved change if there is one, so nothing is lost.
+    const input = unsaved ? structuredClone(unsaved.input) : gameToInput(server);
     change(input);
-    setBusy(true);
     setError(null);
-    try {
-      setGame(await api.updateGame(pod.id, id, input));
-      setKnocking(null);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    setKnocking(null);
+    queueGameSave(pod.id, id, input);
   }
 
   function setKnockout(playerId: number, turn: number | null, by: number | null) {
-    void save((input) => {
+    save((input) => {
       input.seats = input.seats.map((s) =>
         s.playerId === playerId ? { ...s, knockedOutTurn: turn, knockedOutById: turn === null ? null : by } : s,
       );
@@ -58,6 +63,7 @@ export function GamePage({ id }: { id: number }) {
     setBusy(true);
     try {
       await api.deleteGame(pod.id, id);
+      discardGameSave(pod.id, id);
       navigate(pod.path("/games"), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -75,11 +81,16 @@ export function GamePage({ id }: { id: number }) {
       back={{ to: pod.path("/games"), label: "Games" }}
       action={
         current &&
-        canEdit &&
-        live && (
-          <button type="button" className="primary" onClick={() => navigate(pod.path(`/games/${id}/finish`))} disabled={busy}>
-            {standing.length === 1 ? `Finish: ${standing[0]!.playerName} wins` : "Finish game"}
-          </button>
+        (unsaved || (canEdit && live)) && (
+          // The save status sits with the main button, so it's in view while you tap.
+          <div className="stack-tight">
+            {unsaved && <SaveStatus unsaved={unsaved} />}
+            {canEdit && live && (
+              <button type="button" className="primary" onClick={() => navigate(pod.path(`/games/${id}/finish`))} disabled={busy}>
+                {standing.length === 1 ? `Finish: ${standing[0]!.playerName} wins` : "Finish game"}
+              </button>
+            )}
+          </div>
         )
       }
     >
@@ -124,9 +135,12 @@ export function GamePage({ id }: { id: number }) {
                   Edit result
                 </Link>
               )}
-              <Link to={pod.path(`/games/${id}/players`)} className="button secondary">
-                Edit players &amp; decks
-              </Link>
+              {/* That screen saves the whole game, so it waits until changes here are saved. */}
+              {!unsaved && (
+                <Link to={pod.path(`/games/${id}/players`)} className="button secondary">
+                  Edit players &amp; decks
+                </Link>
+              )}
               <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
                 Delete game
               </button>
