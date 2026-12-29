@@ -52,7 +52,7 @@ async function error(res: Response): Promise<ApiError> {
 describe("players API", () => {
   it("creates, lists, renames and shows players", async () => {
     const alex = await createPlayer("  Alex  ");
-    expect(alex).toEqual({ id: expect.any(Number), name: "Alex", deckCount: 0, userId: null, linkedName: null });
+    expect(alex).toEqual({ id: expect.any(Number), name: "Alex", deckCount: 0, deletable: true, userId: null, linkedName: null });
     await createPlayer("bea");
 
     const list = (await (await api("/players")).json()) as { players: Player[] };
@@ -127,6 +127,8 @@ describe("players API", () => {
     expect(borrowed.status).toBe(409);
     expect((await error(borrowed)).error).toBe("Sam's deck Goblins has been played in games, so Sam can't be deleted");
 
+    const players = (await (await api("/players")).json()) as { players: Player[] };
+    expect(Object.fromEntries(players.players.map((p) => [p.name, p.deletable]))).toEqual({ Bea: false, Owner: true, Sam: false });
     const played = await api(`/players/${bea.id}`, { method: "DELETE" });
     expect(played.status).toBe(409);
     expect((await error(played)).error).toMatch(/played in games/);

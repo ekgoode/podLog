@@ -148,7 +148,10 @@ export function PlayerPage({ id }: { id: number }) {
                 {isMe ? "This isn't me" : "Unlink account"}
               </button>
             )}
-            {pod.permissions.editRoster && (
+            {pod.permissions.editRoster && !player.deletable && (
+              <p className="hint">{player.name} has played in games, so they can't be deleted.</p>
+            )}
+            {pod.permissions.editRoster && player.deletable && (
               <button type="button" className="danger" onClick={() => void remove()} disabled={busy}>
                 Delete {player.name}
               </button>

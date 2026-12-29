@@ -117,6 +117,11 @@ export interface Player {
   id: number;
   name: string;
   deckCount: number;
+  /**
+   * Not in any game, and none of their decks played (even borrowed), so they
+   * can be deleted (with their decks). Same rule as the delete itself.
+   */
+  deletable: boolean;
   /** The account linked to this player, if any. */
   userId: number | null;
   linkedName: string | null;

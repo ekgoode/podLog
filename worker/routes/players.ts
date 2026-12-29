@@ -7,28 +7,34 @@ import { validatePlayer } from "../validate";
 const SELECT_PLAYER = `
   SELECT p.id, p.name, p.user_id AS userId, u.display_name AS linkedName,
          (SELECT COUNT(*) FROM decks d
-          WHERE d.owner_player_id = p.id OR (p.user_id IS NOT NULL AND d.owner_user_id = p.user_id)) AS deckCount
+          WHERE d.owner_player_id = p.id OR (p.user_id IS NOT NULL AND d.owner_user_id = p.user_id)) AS deckCount,
+         NOT EXISTS (SELECT 1 FROM game_players gp
+                     WHERE gp.player_id = p.id OR gp.knocked_out_by_player_id = p.id
+                        OR gp.deck_id IN (SELECT id FROM decks WHERE owner_player_id = p.id)) AS deletable
   FROM players p LEFT JOIN users u ON u.id = p.user_id`;
 
 function duplicateName(name: string) {
   return new HttpError(409, `There's already a player called ${name}`, "name");
 }
 
+type PlayerRow = Omit<Player, "deletable"> & { deletable: number };
+const toPlayer = (row: PlayerRow): Player => ({ ...row, deletable: row.deletable === 1 });
+
 async function getPlayer(ctx: PodCtx, id: number): Promise<Player> {
-  const player = await ctx.db
+  const row = await ctx.db
     .prepare(`${SELECT_PLAYER} WHERE p.id = ? AND p.pod_id = ?`)
     .bind(id, ctx.pod.id)
-    .first<Player>();
-  if (!player) throw notFound("Player");
-  return player;
+    .first<PlayerRow>();
+  if (!row) throw notFound("Player");
+  return toPlayer(row);
 }
 
 export async function listPlayers(ctx: PodCtx): Promise<Response> {
   const { results } = await ctx.db
     .prepare(`${SELECT_PLAYER} WHERE p.pod_id = ? ORDER BY p.name COLLATE NOCASE`)
     .bind(ctx.pod.id)
-    .all<Player>();
-  return json({ players: results });
+    .all<PlayerRow>();
+  return json({ players: results.map(toPlayer) });
 }
 
 export async function showPlayer(ctx: PodCtx, id: number): Promise<Response> {
