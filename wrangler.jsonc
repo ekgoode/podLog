@@ -25,7 +25,7 @@
   "vars": {
     "ENVIRONMENT": "production",
     "ACCESS_TEAM_DOMAIN": "wandering-sunset-10e8.cloudflareaccess.com",
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "52cb3a39559984a5adc67887243f5964d8393913df0d40243bcc2dd73df74f0a"
   },
   "d1_databases": [
     {
@@ -45,7 +45,7 @@
       "vars": {
         "ENVIRONMENT": "preview",
         "ACCESS_TEAM_DOMAIN": "wandering-sunset-10e8.cloudflareaccess.com",
-        "ACCESS_AUD": ""
+        "ACCESS_AUD": "52cb3a39559984a5adc67887243f5964d8393913df0d40243bcc2dd73df74f0a"
       },
       "d1_databases": [
         {
