@@ -41,10 +41,18 @@ API and a D1 database (binding `DB`).
 - `src/`: React app.
   - `src/router.tsx`: tiny client-side router (no dependency). Routes are in `src/App.tsx`.
   - `src/api.ts`: typed API client. `src/useLoad.ts`: load-on-mount hook.
-  - `src/session.tsx`: the signed-in user, their pods, the current pod (kept in
-    localStorage) and `usePod().permissions` for hiding buttons.
+  - `src/session.tsx`: the signed-in user and their pods. Screens under
+    `/pods/:podId` get that pod from `usePod()` (with `permissions` for hiding
+    buttons, and `path("/games")` for links inside the pod). The last pod you
+    opened is kept in localStorage so `/` can reopen it.
   - `src/pages/`: one component per screen. `src/components/ui.tsx`: shared UI
     (`Page` puts the screen's main action at the bottom, above the tab bar).
+- Navigation follows whose data it is. Two tabs: **Pods** (`/pods`, then
+  `/pods/:podId` for a pod's home with its games, players & decks, and members)
+  and **Me** (`/me`: your name, your decks in every pod, sign out). Everything
+  about one pod lives under `/pods/:podId/...`; the routes are in `podScreen` in
+  `src/App.tsx`. Old addresses (`/games`, `/players`, `/pod`, `/decks`,
+  `/account`) redirect to the new ones.
 - `migrations/`: D1 migrations, applied in filename order.
 - `test/`: Vitest tests that run inside the Workers runtime against a local D1
   database with all migrations applied. Tables are emptied before each test.
@@ -80,7 +88,8 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 4xx status; the app shows `error` next to the matching form field.
 
 - `GET /api/status` (no sign-in needed)
-- `GET|PUT /api/me`, `POST /api/pods`, `POST /api/claim`
+- `GET|PUT /api/me`, `GET /api/me/decks` (your player's decks in each of your
+  pods), `POST /api/pods`, `POST /api/claim`
 - `GET /api/invites/:token`, `POST /api/invites/:token/accept`
 - `GET|PUT /api/pods/:podId`, `GET /api/pods/:podId/members`,
   `PUT|DELETE /api/pods/:podId/members/:userId`,
@@ -104,7 +113,7 @@ JSON in and out. Errors are `{ "error": "message", "field"?: "inputName" }` with
 - `npm run check`: type check + tests + build. Run before every push.
 - `npm test`, `npm run typecheck`, `npm run build`
 - `npm start`: build, migrate the local D1 database, serve everything on :8787,
-  signed in as `you@example.com`. Account → Local testing switches to another test
+  signed in as `you@example.com`. Me → Local testing switches to another test
   account (sets `podlog.devUser` in localStorage, sent as `x-podlog-dev-user`).
 - `npm run dev` (Vite on :5173) with `npm run dev:worker` (API on :8787) for hot reload.
 - `npm run db:migrate:local`: apply migrations to the local database in `.wrangler/`.

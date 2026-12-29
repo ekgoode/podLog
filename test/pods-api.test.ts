@@ -309,3 +309,20 @@ describe("claiming a pod with no owner", () => {
     expect((await bea("/claim", { method: "POST", json: { code: "EXPIRED234567890" } })).status).toBe(400);
   });
 });
+
+describe("your decks", () => {
+  it("lists your player's decks from every pod you're in, and nobody else's", async () => {
+    const a = await newPod(alex, "A pod");
+    const b = await newPod(alex, "B pod");
+    const add = (podId: number, ownerId: number, name: string) =>
+      alex(`/pods/${podId}/decks`, { method: "POST", json: { ownerId, name, commander: "X" } });
+    await add(a.id, a.playerId!, "Elves");
+    await add(b.id, b.playerId!, "Zombies");
+    const sam = (await body<{ player: Player }>(await alex(`/pods/${a.id}/players`, { method: "POST", json: { name: "Sam" } }), 201)).player;
+    await add(a.id, sam.id, "Not mine");
+
+    const { decks } = await body<{ decks: (Deck & { podName: string })[] }>(await alex("/me/decks"));
+    expect(decks.map((d) => `${d.podName}/${d.name}`)).toEqual(["A pod/Elves", "B pod/Zombies"]);
+    expect((await body<{ decks: Deck[] }>(await bea("/me/decks"))).decks).toEqual([]);
+  });
+});

@@ -36,7 +36,7 @@ export function PlayerPage({ id }: { id: number }) {
 
   function remove() {
     if (!player || !confirm(`Delete ${player.name}? This can't be undone.`)) return;
-    void run(() => api.deletePlayer(pod.id, id), () => navigate("/players", { replace: true }));
+    void run(() => api.deletePlayer(pod.id, id), () => navigate(pod.path("/players"), { replace: true }));
   }
 
   function unlink() {
@@ -51,11 +51,11 @@ export function PlayerPage({ id }: { id: number }) {
     <Page
       title={player?.name ?? "Player"}
       eyebrow={pod.name}
-      back={{ to: "/players", label: "Players" }}
+      back={{ to: pod.path("/players"), label: "Players" }}
       action={
         player &&
         canEditDecks && (
-          <button type="button" className="primary" onClick={() => navigate(`/decks/new?owner=${id}&from=player`)}>
+          <button type="button" className="primary" onClick={() => navigate(pod.path(`/decks/new?owner=${id}`))}>
             Add deck
           </button>
         )
@@ -83,7 +83,7 @@ export function PlayerPage({ id }: { id: number }) {
             ) : (
               <ul className="list">
                 {decks.map((d) => (
-                  <RowLink key={d.id} to={`/decks/${d.id}?from=player`} title={d.name} detail={commanderLine(d)} />
+                  <RowLink key={d.id} to={pod.path(`/decks/${d.id}`)} title={d.name} detail={commanderLine(d)} />
                 ))}
               </ul>
             )}
@@ -96,7 +96,7 @@ export function PlayerPage({ id }: { id: number }) {
               </button>
             )}
             {canRename && (
-              <Link to={`/players/${id}/edit`} className="button secondary">
+              <Link to={pod.path(`/players/${id}/edit`)} className="button secondary">
                 Rename {isMe ? "yourself" : player.name}
               </Link>
             )}

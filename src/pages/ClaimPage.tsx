@@ -2,11 +2,11 @@ import { useState, type FormEvent } from "react";
 import { ApiRequestError, api, errorMessage } from "../api";
 import { Field, Notice, Page } from "../components/ui";
 import { navigate } from "../router";
-import { useSession } from "../session";
+import { podPath, useSession } from "../session";
 
 /** Take ownership of a pod that has no owner, with the code from the build log. */
 export function ClaimPage() {
-  const { pods, refresh, choosePod } = useSession();
+  const { refresh } = useSession();
   const [code, setCode] = useState("");
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -18,8 +18,7 @@ export function ClaimPage() {
     try {
       const pod = await api.claimPod(code);
       await refresh();
-      choosePod(pod.id);
-      navigate("/pod/me", { replace: true });
+      navigate(podPath(pod.id, "/me"), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
       setSaving(false);
@@ -29,7 +28,7 @@ export function ClaimPage() {
   return (
     <Page
       title="Claim a pod"
-      back={pods.length > 0 ? { to: "/account", label: "Account" } : { to: "/", label: "Back" }}
+      back={{ to: "/pods", label: "Pods" }}
       action={
         <button type="submit" form="claim-form" className="primary" disabled={saving}>
           {saving ? "Claiming…" : "Claim pod"}

@@ -1,28 +1,28 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Environment } from "../shared/status";
 import { BottomNav, Loading, Notice, Page } from "./components/ui";
-import { AccountPage } from "./pages/AccountPage";
 import { ClaimPage } from "./pages/ClaimPage";
 import { DeckFormPage } from "./pages/DeckFormPage";
-import { DecksPage } from "./pages/DecksPage";
 import { FinishGamePage } from "./pages/FinishGamePage";
 import { GamePage } from "./pages/GamePage";
 import { GameSetupPage } from "./pages/GameSetupPage";
 import { GamesPage } from "./pages/GamesPage";
 import { InvitePage } from "./pages/InvitePage";
+import { MePage } from "./pages/MePage";
 import { MemberPage } from "./pages/MemberPage";
+import { MembersPage } from "./pages/MembersPage";
 import { NewInvitePage } from "./pages/NewInvitePage";
 import { NewPodPage } from "./pages/NewPodPage";
 import { PlayerFormPage } from "./pages/PlayerFormPage";
 import { PlayerPage } from "./pages/PlayerPage";
 import { PlayersPage } from "./pages/PlayersPage";
+import { PodHomePage } from "./pages/PodHomePage";
 import { PodMePage } from "./pages/PodMePage";
-import { PodPage } from "./pages/PodPage";
+import { PodsPage } from "./pages/PodsPage";
 import { RenamePodPage } from "./pages/RenamePodPage";
 import { ENVIRONMENT_LABELS, StatusPage, fetchStatus } from "./pages/StatusPage";
-import { WelcomePage } from "./pages/WelcomePage";
 import { Link, match, navigate, useLocation } from "./router";
-import { SessionProvider, useSessionLoader, type SessionState } from "./session";
+import { PodProvider, SessionProvider, podPath, useSessionLoader, useSession, type SessionState } from "./session";
 
 function useEnvironment(): Environment | null {
   const [env, setEnv] = useState<Environment | null>(null);
@@ -44,45 +44,72 @@ function NotFound() {
   return (
     <Page title="Not found">
       <Notice kind="info">
-        There's nothing here. <Link to="/">Go home</Link>
+        There's nothing here. <Link to="/pods">Go to your pods</Link>
       </Notice>
     </Page>
   );
 }
 
-/** Screens that work whether or not you're in a pod. */
-function accountScreen(path: string, environment: Environment | null): ReactNode | undefined {
+/** Screens outside any one pod. */
+function topScreen(path: string, environment: Environment | null): ReactNode | undefined {
   let m: Record<string, string> | null;
-  if ((m = match("/invite/:token", path))) return <InvitePage key={m.token} token={m.token!} />;
-  if (path === "/account") return <AccountPage environment={environment} />;
+  if (path === "/") return <Home />;
+  if (path === "/pods") return <PodsPage />;
   if (path === "/pods/new") return <NewPodPage />;
   if (path === "/claim") return <ClaimPage />;
+  if ((m = match("/invite/:token", path))) return <InvitePage key={m.token} token={m.token!} />;
+  if (path === "/me") return <MePage environment={environment} />;
   if (path === "/status") return <StatusPage />;
+  // Addresses from before pods had their own section, e.g. saved bookmarks.
+  if (path === "/account" || path === "/decks") return <Redirect to="/me" />;
+  if (path === "/games" || path === "/players" || path === "/pod") return <Home sub={path === "/pod" ? "" : path} />;
   return undefined;
 }
 
-/** Screens inside the current pod. */
-function podScreen(path: string, query: URLSearchParams): ReactNode {
+/** "/" reopens the last pod you used (at `sub` inside it), or lists your pods. */
+function Home({ sub = "" }: { sub?: string }) {
+  const { pods, lastPod } = useSession();
+  const target = lastPod ?? (pods.length === 1 ? pods[0]! : null);
+  return <Redirect to={target ? podPath(target.id, sub) : "/pods"} />;
+}
+
+/** Screens inside a pod: everything under /pods/:podId. */
+function podScreen(sub: string, query: URLSearchParams): ReactNode {
   let m: Record<string, string> | null;
-  if (path === "/") return <Redirect to="/games" />;
-  if (path === "/games") return <GamesPage />;
-  if (path === "/games/new") return <GameSetupPage key="new" />;
-  if ((m = match("/games/:id", path))) return <GamePage key={m.id} id={Number(m.id)} />;
-  if ((m = match("/games/:id/players", path))) return <GameSetupPage key={m.id} id={Number(m.id)} />;
-  if ((m = match("/games/:id/finish", path))) return <FinishGamePage key={m.id} id={Number(m.id)} />;
-  if (path === "/players") return <PlayersPage />;
-  if (path === "/players/new") return <PlayerFormPage />;
-  if ((m = match("/players/:id", path))) return <PlayerPage key={m.id} id={Number(m.id)} />;
-  if ((m = match("/players/:id/edit", path))) return <PlayerFormPage key={m.id} id={Number(m.id)} />;
-  if (path === "/decks") return <DecksPage />;
-  if (path === "/decks/new") return <DeckFormPage key={`new-${query.get("owner") ?? ""}`} query={query} />;
-  if ((m = match("/decks/:id", path))) return <DeckFormPage key={m.id} id={Number(m.id)} query={query} />;
-  if (path === "/pod") return <PodPage />;
-  if (path === "/pod/me") return <PodMePage />;
-  if (path === "/pod/invite") return <NewInvitePage />;
-  if (path === "/pod/rename") return <RenamePodPage />;
-  if ((m = match("/pod/members/:userId", path))) return <MemberPage key={m.userId} userId={Number(m.userId)} />;
+  if (sub === "") return <PodHomePage />;
+  if (sub === "/games") return <GamesPage />;
+  if (sub === "/games/new") return <GameSetupPage key="new" />;
+  if ((m = match("/games/:id", sub))) return <GamePage key={m.id} id={Number(m.id)} />;
+  if ((m = match("/games/:id/players", sub))) return <GameSetupPage key={m.id} id={Number(m.id)} />;
+  if ((m = match("/games/:id/finish", sub))) return <FinishGamePage key={m.id} id={Number(m.id)} />;
+  if (sub === "/players") return <PlayersPage />;
+  if (sub === "/players/new") return <PlayerFormPage />;
+  if ((m = match("/players/:id", sub))) return <PlayerPage key={m.id} id={Number(m.id)} />;
+  if ((m = match("/players/:id/edit", sub))) return <PlayerFormPage key={m.id} id={Number(m.id)} />;
+  if (sub === "/decks/new") return <DeckFormPage key={`new-${query.get("owner") ?? ""}`} query={query} />;
+  if ((m = match("/decks/:id", sub))) return <DeckFormPage key={m.id} id={Number(m.id)} query={query} />;
+  if (sub === "/members") return <MembersPage />;
+  if ((m = match("/members/:userId", sub))) return <MemberPage key={m.userId} userId={Number(m.userId)} />;
+  if (sub === "/invite") return <NewInvitePage />;
+  if (sub === "/rename") return <RenamePodPage />;
+  if (sub === "/me") return <PodMePage />;
   return <NotFound />;
+}
+
+function SignedInScreen({ path, query, environment }: { path: string; query: URLSearchParams; environment: Environment | null }) {
+  const { pods } = useSession();
+  const top = topScreen(path, environment);
+  if (top !== undefined) return top;
+  const m = /^\/pods\/(\d+)(\/.*)?$/.exec(path);
+  if (!m) return <NotFound />;
+  const pod = pods.find((p) => p.id === Number(m[1]));
+  // Pods you've left (or were never in) look like they don't exist.
+  if (!pod) return <NotFound />;
+  return (
+    <PodProvider key={pod.id} pod={pod}>
+      {podScreen(m[2] ?? "", query)}
+    </PodProvider>
+  );
 }
 
 /** Full-screen messages for before you're signed in. */
@@ -133,19 +160,16 @@ export function App() {
   const [state, session] = useSessionLoader();
 
   let body: ReactNode;
-  let inPod = false;
   if (path === "/status" && !session) {
     // Status works without signing in, to diagnose sign-in itself.
     body = <StatusPage />;
   } else if (state.kind !== "ready" || !session) {
     body = <Gate state={state.kind === "ready" ? { kind: "loading" } : state} />;
   } else {
-    const account = accountScreen(path, environment);
-    inPod = session.pod !== null;
     body = (
       <SessionProvider session={session}>
-        {account ?? (session.pod ? podScreen(path, query) : path === "/" ? <WelcomePage /> : <Redirect to="/" />)}
-        <BottomNav path={path} inPod={inPod} />
+        <SignedInScreen path={path} query={query} environment={environment} />
+        <BottomNav path={path} />
       </SessionProvider>
     );
   }

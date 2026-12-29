@@ -3,11 +3,11 @@ import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "../../shared/types";
 import { api, errorMessage } from "../api";
 import { Loading, Notice, Page } from "../components/ui";
 import { navigate } from "../router";
-import { useSession } from "../session";
+import { podPath, useSession } from "../session";
 import { useLoad } from "../useLoad";
 
 export function InvitePage({ token }: { token: string }) {
-  const { refresh, choosePod } = useSession();
+  const { refresh } = useSession();
   const [invite] = useLoad(() => api.previewInvite(token), [token]);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
@@ -18,9 +18,8 @@ export function InvitePage({ token }: { token: string }) {
     try {
       const { podId } = await api.acceptInvite(token);
       const me = await refresh();
-      choosePod(podId);
       const pod = me.pods.find((p) => p.id === podId);
-      navigate(pod?.playerId ? "/games" : "/pod/me", { replace: true });
+      navigate(podPath(podId, pod?.playerId ? "" : "/me"), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setJoining(false);

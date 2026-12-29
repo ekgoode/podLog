@@ -96,14 +96,14 @@ export function GameSetupPage({ id }: { id?: number }) {
     }
     try {
       const saved = game ? await api.updateGame(pod.id, game.id, input) : await api.createGame(pod.id, input);
-      navigate(`/games/${saved.id}`, { replace: true });
+      navigate(pod.path(`/games/${saved.id}`), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
       setSaving(false);
     }
   }
 
-  const back = editing ? { to: `/games/${id}`, label: "Game" } : { to: "/games", label: "Games" };
+  const back = editing ? { to: pod.path(`/games/${id}`), label: "Game" } : { to: pod.path("/games"), label: "Games" };
   const winnerRemoved = game?.result === "win" && !seats.some((s) => s.playerId === game.seats.find((x) => x.won)?.playerId);
 
   if (!pod.permissions.editGames) {
@@ -131,7 +131,7 @@ export function GameSetupPage({ id }: { id?: number }) {
       {!players && !loadError && <Loading />}
       {players && players.length < MIN_SEATS && (
         <Notice kind="info">
-          A game needs at least {MIN_SEATS} players on the roster. <Link to="/players/new">Add a player</Link>
+          A game needs at least {MIN_SEATS} players on the roster. <Link to={pod.path("/players/new")}>Add a player</Link>
         </Notice>
       )}
       {players && players.length >= MIN_SEATS && (
@@ -223,7 +223,7 @@ export function GameSetupPage({ id }: { id?: number }) {
             )}
             {decks.length === 0 && (
               <Notice kind="info">
-                Nobody has a deck yet. <Link to="/decks/new">Add a deck</Link>
+                Nobody has a deck yet. <Link to={pod.path("/decks/new")}>Add a deck</Link>
               </Notice>
             )}
           </section>

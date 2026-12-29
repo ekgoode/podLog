@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { can, type MeResponse, type PodSummary, type Role, type User } from "../shared/types";
 import { ApiRequestError, api, errorMessage, onSignedOut } from "./api";
 
-const POD_KEY = "podlog.pod";
+/** The last pod you opened, so the app can reopen it. */
+const LAST_POD_KEY = "podlog.pod";
 
 export type SessionState =
   | { kind: "loading" }
@@ -14,9 +15,8 @@ export type SessionState =
 interface Session {
   user: User;
   pods: PodSummary[];
-  /** The pod you're looking at, or null if you're not in any. */
-  pod: PodSummary | null;
-  choosePod: (podId: number) => void;
+  /** The last pod you opened, if you're still in it. */
+  lastPod: PodSummary | null;
   /** Reloads your account and pods (after joining, renaming, linking...). */
   refresh: () => Promise<MeResponse>;
   setMe: (me: MeResponse) => void;
@@ -24,13 +24,9 @@ interface Session {
 
 const SessionContext = createContext<Session | null>(null);
 
-function pickPod(pods: PodSummary[], wanted: number | null): PodSummary | null {
-  return pods.find((p) => p.id === wanted) ?? pods[0] ?? null;
-}
 
 export function useSessionLoader(): [SessionState, Session | null] {
   const [state, setState] = useState<SessionState>({ kind: "loading" });
-  const [podId, setPodId] = useState<number | null>(() => Number(localStorage.getItem(POD_KEY)) || null);
 
   const load = useCallback(async () => {
     try {
@@ -50,22 +46,16 @@ export function useSessionLoader(): [SessionState, Session | null] {
     return onSignedOut(() => setState({ kind: "signed-out" }));
   }, [load]);
 
-  const choosePod = useCallback((id: number) => {
-    localStorage.setItem(POD_KEY, String(id));
-    setPodId(id);
-  }, []);
-
   const session = useMemo<Session | null>(() => {
     if (state.kind !== "ready") return null;
     return {
       user: state.me.user,
       pods: state.me.pods,
-      pod: pickPod(state.me.pods, podId),
-      choosePod,
+      lastPod: state.me.pods.find((p) => p.id === Number(localStorage.getItem(LAST_POD_KEY))) ?? null,
       refresh: load,
       setMe: (me) => setState({ kind: "ready", me }),
     };
-  }, [state, podId, choosePod, load]);
+  }, [state, load]);
 
   return [state, session];
 }
@@ -80,12 +70,33 @@ export function useSession(): Session {
   return session;
 }
 
-/** For screens inside a pod. The app only shows them when you have one. */
-export function usePod(): PodSummary & { permissions: Permissions } {
-  const { pod } = useSession();
-  if (!pod) throw new Error("usePod without a pod");
-  return { ...pod, permissions: permissionsFor(pod.role, pod.playerId) };
+export type PodView = PodSummary & {
+  permissions: Permissions;
+  /** A link inside this pod: path("/games") is "/pods/3/games". */
+  path: (sub: string) => string;
+};
+
+const PodContext = createContext<PodView | null>(null);
+
+/** Wraps the screens under /pods/:podId. */
+export function PodProvider({ pod, children }: { pod: PodSummary; children: ReactNode }) {
+  useEffect(() => localStorage.setItem(LAST_POD_KEY, String(pod.id)), [pod.id]);
+  const view = useMemo<PodView>(
+    () => ({ ...pod, permissions: permissionsFor(pod.role, pod.playerId), path: (sub) => `/pods/${pod.id}${sub}` }),
+    [pod],
+  );
+  return <PodContext.Provider value={view}>{children}</PodContext.Provider>;
 }
+
+/** For screens inside a pod (under /pods/:podId). */
+export function usePod(): PodView {
+  const pod = useContext(PodContext);
+  if (!pod) throw new Error("usePod outside PodProvider");
+  return pod;
+}
+
+/** A link to somewhere inside a pod, from outside one. */
+export const podPath = (podId: number, sub = "") => `/pods/${podId}${sub}`;
 
 export interface Permissions {
   managePod: boolean;

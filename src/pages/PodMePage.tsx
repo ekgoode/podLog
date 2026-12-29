@@ -22,7 +22,7 @@ export function PodMePage() {
     try {
       await work();
       await refresh();
-      navigate("/players", { replace: true });
+      navigate(pod.path("/players"), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -31,7 +31,7 @@ export function PodMePage() {
 
   if (pod.playerId !== null) {
     return (
-      <Page title="You're on the roster" eyebrow={pod.name} back={{ to: "/pod", label: "Pod" }}>
+      <Page title="You're on the roster" eyebrow={pod.name} back={{ to: pod.path(""), label: "Pod" }}>
         <p>You play as {pod.playerName} in this pod.</p>
       </Page>
     );
@@ -41,7 +41,7 @@ export function PodMePage() {
     <Page
       title="Which player are you?"
       eyebrow={pod.name}
-      back={{ to: "/pod", label: "Pod" }}
+      back={{ to: pod.path(""), label: "Pod" }}
       action={
         players.state === "ready" &&
         !taken && (

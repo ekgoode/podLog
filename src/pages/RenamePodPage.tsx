@@ -19,7 +19,7 @@ export function RenamePodPage() {
     try {
       await api.renamePod(pod.id, name);
       await refresh();
-      navigate("/pod", { replace: true });
+      navigate(pod.path("/members"), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setSaving(false);
@@ -29,7 +29,7 @@ export function RenamePodPage() {
   return (
     <Page
       title="Rename pod"
-      back={{ to: "/pod", label: "Pod" }}
+      back={{ to: pod.path("/members"), label: "Members" }}
       action={
         pod.permissions.managePod && (
           <button type="submit" form="rename-form" className="primary" disabled={saving}>

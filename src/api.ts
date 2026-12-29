@@ -12,6 +12,7 @@ import type {
   InvitePreview,
   Member,
   MeResponse,
+  MyDeck,
   Player,
   PlayerInput,
   PodSummary,
@@ -78,6 +79,7 @@ const pod = (podId: number) => `/pods/${podId}`;
 
 export const api = {
   me: () => request<MeResponse>("/me"),
+  myDecks: () => request<{ decks: MyDeck[] }>("/me/decks").then((r) => r.decks),
   updateMe: (displayName: string) => request<MeResponse>("/me", { method: "PUT", body: { displayName } }),
 
   createPod: (name: string) =>

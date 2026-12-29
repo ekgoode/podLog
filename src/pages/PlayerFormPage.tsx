@@ -34,14 +34,14 @@ export function PlayerFormPage({ id }: { id?: number }) {
     try {
       const player = editing ? await api.updatePlayer(pod.id, id, { name }) : await api.createPlayer(pod.id, { name });
       if (player.id === pod.playerId) await refresh();
-      navigate(`/players/${player.id}`, { replace: true });
+      navigate(pod.path(`/players/${player.id}`), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
       setSaving(false);
     }
   }
 
-  const back = editing ? { to: `/players/${id}`, label: "Back" } : { to: "/players", label: "Players" };
+  const back = editing ? { to: pod.path(`/players/${id}`), label: "Back" } : { to: pod.path("/players"), label: "Players" };
 
   return (
     <Page

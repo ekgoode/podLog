@@ -17,12 +17,12 @@ interface Form {
 const EMPTY: Form = { ownerId: "", name: "", commander: "", partnerCommander: "", url: "" };
 
 /**
- * Add a deck (no id) or edit one. `from=player` in the query string sends you
- * back to the owner's page afterwards instead of the deck list.
+ * Add a deck (no id) or edit one. `from=me` in the query string sends you back
+ * to your account afterwards; otherwise you go back to the owner's page.
  */
 export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParams }) {
   const editing = id !== undefined;
-  const fromPlayer = query.get("from") === "player";
+  const fromMe = query.get("from") === "me";
   const presetOwner = query.get("owner") ?? "";
   const pod = usePod();
 
@@ -70,7 +70,8 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
   }
 
   function doneTarget(ownerId: number | null) {
-    return fromPlayer && ownerId ? `/players/${ownerId}` : "/decks";
+    if (fromMe) return "/me";
+    return ownerId ? pod.path(`/players/${ownerId}`) : pod.path("/players");
   }
 
   async function submit(e: FormEvent) {
@@ -111,9 +112,12 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
   const readOnly = editing && originalOwner !== null && !pod.permissions.editDecksOf(originalOwner);
   const fieldError = (field: string) => (error?.field === field ? error.message : undefined);
   const detected = form.url.trim() ? detectDeckSource(form.url) : null;
-  const back = fromPlayer && (originalOwner ?? presetOwner)
-    ? { to: `/players/${originalOwner ?? presetOwner}`, label: "Back" }
-    : { to: "/decks", label: "Decks" };
+  const backOwner = originalOwner ?? (presetOwner ? Number(presetOwner) : null);
+  const back = fromMe
+    ? { to: "/me", label: "Me" }
+    : backOwner
+      ? { to: pod.path(`/players/${backOwner}`), label: "Back" }
+      : { to: pod.path("/players"), label: "Players" };
 
   return (
     <Page
@@ -136,11 +140,11 @@ export function DeckFormPage({ id, query }: { id?: number; query: URLSearchParam
         <Notice kind="info">
           {pod.permissions.editRoster ? (
             <>
-              Add a player first, then you can give them decks. <Link to="/players/new">Add a player</Link>
+              Add a player first, then you can give them decks. <Link to={pod.path("/players/new")}>Add a player</Link>
             </>
           ) : (
             <>
-              Add yourself to the roster first, then you can add your decks. <Link to="/pod/me">Add yourself</Link>
+              Add yourself to the roster first, then you can add your decks. <Link to={pod.path("/me")}>Add yourself</Link>
             </>
           )}
         </Notice>

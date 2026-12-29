@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, type Invite } from "../../shared/types";
+import { ROLE_LABELS, type Invite } from "../../shared/types";
 import { api, errorMessage } from "../api";
 import { Loading, Notice, Page, RowLink } from "../components/ui";
 import { Link, navigate } from "../router";
@@ -12,8 +12,8 @@ function inviteSummary(i: Invite): string {
   return `${uses} · until ${expires}`;
 }
 
-/** The pod: who's in it, their roles, and (for the owner) invite links. */
-export function PodPage() {
+/** Who's in the pod, their roles, and (for the owner) invite links. */
+export function MembersPage() {
   const pod = usePod();
   const { user } = useSession();
   const [data, reload] = useLoad(
@@ -38,42 +38,28 @@ export function PodPage() {
 
   return (
     <Page
-      title={pod.name}
-      eyebrow="Pod"
+      title="Members"
+      eyebrow={pod.name}
+      back={{ to: pod.path(""), label: "Pod" }}
       action={
         pod.permissions.managePod && (
-          <button type="button" className="primary" onClick={() => navigate("/pod/invite")}>
+          <button type="button" className="primary" onClick={() => navigate(pod.path("/invite"))}>
             Invite people
           </button>
         )
       }
     >
-      <div className="card stack">
-        <p>
-          You're the pod's <strong>{ROLE_LABELS[pod.role].toLowerCase()}</strong>. {ROLE_DESCRIPTIONS[pod.role]}
-        </p>
-        {pod.playerId ? (
-          <p>
-            You play as <Link to={`/players/${pod.playerId}`}>{pod.playerName}</Link>.
-          </p>
-        ) : (
-          <Link to="/pod/me" className="button secondary">
-            Add yourself to the roster
-          </Link>
-        )}
-      </div>
-
       {data.state === "loading" && <Loading />}
       {data.state === "error" && <Notice onRetry={reload}>{data.message}</Notice>}
 
       {data.state === "ready" && (
         <section aria-labelledby="members-heading">
-          <h2 id="members-heading">Members ({members.length})</h2>
+          <h2 id="members-heading">{members.length} member{members.length === 1 ? "" : "s"}</h2>
           <ul className="list">
             {members.map((m) => (
               <RowLink
                 key={m.userId}
-                to={`/pod/members/${m.userId}`}
+                to={pod.path(`/members/${m.userId}`)}
                 title={
                   <>
                     {m.displayName}
@@ -116,7 +102,7 @@ export function PodPage() {
 
       {pod.permissions.managePod && (
         <section className="secondary-actions" aria-label="Manage pod">
-          <Link to="/pod/rename" className="button secondary">
+          <Link to={pod.path("/rename")} className="button secondary">
             Rename pod
           </Link>
         </section>

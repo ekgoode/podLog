@@ -24,9 +24,10 @@ export function GamesPage() {
     <Page
       title="Games"
       eyebrow={pod.name}
+      back={{ to: pod.path(""), label: "Pod" }}
       action={
         pod.permissions.editGames && (
-          <button type="button" className="primary" onClick={() => navigate("/games/new")}>
+          <button type="button" className="primary" onClick={() => navigate(pod.path("/games/new"))}>
             Log a game
           </button>
         )
@@ -47,7 +48,7 @@ export function GamesPage() {
             {group.games.map((g) => (
               <RowLink
                 key={g.id}
-                to={`/games/${g.id}`}
+                to={pod.path(`/games/${g.id}`)}
                 title={
                   <>
                     {resultTitle(g)}

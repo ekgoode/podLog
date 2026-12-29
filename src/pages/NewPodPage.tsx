@@ -3,10 +3,10 @@ import { LIMITS } from "../../shared/types";
 import { ApiRequestError, api, errorMessage } from "../api";
 import { Field, Notice, Page } from "../components/ui";
 import { navigate } from "../router";
-import { useSession } from "../session";
+import { podPath, useSession } from "../session";
 
 export function NewPodPage() {
-  const { pods, refresh, choosePod } = useSession();
+  const { refresh } = useSession();
   const [name, setName] = useState("");
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -18,8 +18,7 @@ export function NewPodPage() {
     try {
       const pod = await api.createPod(name);
       await refresh();
-      choosePod(pod.id);
-      navigate("/pod", { replace: true });
+      navigate(podPath(pod.id), { replace: true });
     } catch (err) {
       setError({ message: errorMessage(err), field: err instanceof ApiRequestError ? err.field : undefined });
       setSaving(false);
@@ -29,7 +28,7 @@ export function NewPodPage() {
   return (
     <Page
       title="Start a pod"
-      back={pods.length > 0 ? { to: "/account", label: "Account" } : { to: "/", label: "Back" }}
+      back={{ to: "/pods", label: "Pods" }}
       action={
         <button type="submit" form="pod-form" className="primary" disabled={saving}>
           {saving ? "Starting…" : "Start pod"}

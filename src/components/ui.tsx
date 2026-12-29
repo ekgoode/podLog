@@ -143,36 +143,27 @@ export function TextArea({ label, hint, error, ...input }: TextareaHTMLAttribute
 
 const TABS = [
   {
-    to: "/games",
-    label: "Games",
-    icon: "M12 3l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.2-5.4 3.2 1.3-6-4.6-4.1 6.1-.6z",
-    pod: true,
-  },
-  {
-    to: "/players",
-    label: "Players",
+    to: "/pods",
+    label: "Pods",
     icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0M15.5 4.3a3.5 3.5 0 0 1 0 6.4M17.5 14.3A6 6 0 0 1 21 20",
-    pod: true,
   },
-  {
-    to: "/decks",
-    label: "Decks",
-    icon: "M8 3h9a2 2 0 0 1 2 2v12M5 7h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z",
-    pod: true,
-  },
-  { to: "/pod", label: "Pod", icon: "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1Z", pod: true },
-  { to: "/account", label: "Account", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0", pod: false },
+  { to: "/me", label: "Me", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" },
 ];
 
-/** Status lives under Account, so its tab lights up there. */
-const TAB_ALIASES: Record<string, string> = { "/status": "/account", "/pods/new": "/account", "/claim": "/account" };
+/** Which tab a screen belongs to. */
+function tabFor(path: string): string {
+  if (path === "/me" || path === "/status") return "/me";
+  // A deck opened from Me stays under Me.
+  if (/^\/pods\/\d+\/decks\//.test(path) && new URLSearchParams(location.search).get("from") === "me") return "/me";
+  return "/pods";
+}
 
-export function BottomNav({ path, inPod }: { path: string; inPod: boolean }) {
-  const active = TAB_ALIASES[path] ?? path;
+export function BottomNav({ path }: { path: string }) {
+  const active = tabFor(path);
   return (
     <nav className="bottom-nav" aria-label="Main">
-      {TABS.filter((tab) => inPod || !tab.pod).map((tab) => {
-        const current = active === tab.to || active.startsWith(`${tab.to}/`);
+      {TABS.map((tab) => {
+        const current = active === tab.to;
         return (
           <Link key={tab.to} to={tab.to} className="tab" aria-current={current ? "page" : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
