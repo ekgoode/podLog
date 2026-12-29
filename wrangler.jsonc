@@ -24,7 +24,7 @@
   // application's audience (AUD) tag. ACCESS_AUD can list several, comma-separated.
   "vars": {
     "ENVIRONMENT": "production",
-    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_TEAM_DOMAIN": "wandering-sunset-10e8.cloudflareaccess.com",
     "ACCESS_AUD": ""
   },
   "d1_databases": [
@@ -44,7 +44,7 @@
       "preview_urls": true,
       "vars": {
         "ENVIRONMENT": "preview",
-        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_TEAM_DOMAIN": "wandering-sunset-10e8.cloudflareaccess.com",
         "ACCESS_AUD": ""
       },
       "d1_databases": [
